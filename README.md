@@ -5,18 +5,13 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 ## Features
 
 - “Log to Dreaming Spanish” button on YouTube
-- Log the full video, current timestamp or custom duration
-- Video title and link saved with each entry
-- Account checks and same-day duplicate prevention
-- Logged time with a link to your progress
 - Theater mode with a `T` shortcut and saved preference
-- Total input and calendar times in hours and minutes
+- Total input and calendar times in hours and minutes (instead of minutes which gets unintuitive with large numbers)
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts
 - Series suggestions ranked by time left
 - Estimated watch time by country and teacher
 - Teacher search and watch time filters
-- Teachers closest to one hour, with minutes left
 
 ## Screenshots
 
