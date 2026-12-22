@@ -170,11 +170,41 @@
     if (platform == null && outside == null) return null;
     const seconds = (platform ?? 0) + (outside ?? 0);
     if (!Number.isFinite(seconds) || seconds < 0) return null;
-    const h = Math.floor(seconds / hour), m = Math.floor(seconds % hour / 60);
-    return h + (h === 1 ? " hour " : " hours ") + m + (m === 1 ? " minute" : " minutes");
+    return compactTime(Math.floor(seconds / 60));
+  }
+
+  function compactTime(minutes) {
+    return Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+  }
+
+  // Preserve the date, streak styling, goal state and original screen reader label.
+  function formatCalendar() {
+    const calendar = document.querySelector('[data-testid="your-activity-calendar"]');
+    if (!calendar) return;
+    for (const label of calendar.querySelectorAll('[role="gridcell"] span > span')) {
+      const minutes = /^(\d+)m$/.exec(label.textContent);
+      if (!minutes) continue;
+      // React may keep the number and "m" in separate text nodes across months.
+      const node = label.firstChild;
+      if (node?.nodeType !== Node.TEXT_NODE) continue;
+      const text = compactTime(Number(minutes[1]));
+      node.data = node.nextSibling?.textContent === "m" ? text.slice(0, -1) : text;
+      label.classList.add("dsp-day-time");
+    }
   }
 
   const css = `
+    [data-testid="your-activity-calendar"] {container-type:inline-size}
+    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"]:has(.dsp-day-time) {
+      width:min(54px, 100%);
+    }
+    [data-testid="your-activity-calendar"] span:has(> .dsp-day-time) {
+      width:100%; padding-inline:0;
+    }
+    [data-testid="your-activity-calendar"] .dsp-day-time {
+      font-size:clamp(8px, 2.75cqw, 11px); line-height:12px; white-space:nowrap;
+      font-variant-numeric:tabular-nums;
+    }
     .ds-overall-progression-card__info:has(.dsp-total) {flex-wrap:wrap;gap:4px 12px}
     .ds-overall-progression-card__info .dsp-total {font-weight:600}
     .dsp-meter,.dsp-detail,.dsp-error {
@@ -535,7 +565,9 @@
   }
   function update() {
     queued = false;
-    const total = /^\/spanish\/progress\/?$/.test(location.pathname) &&
+    const progress = /^\/spanish\/progress\/?$/.test(location.pathname);
+    if (progress) formatCalendar();
+    const total = progress &&
       document.querySelector('[data-testid="total-input-time"]');
     if (current?.total && (total !== current.total ||
         total.textContent !== (current.label ?? current.original))) clear();
@@ -546,6 +578,8 @@
         if (!token) return;
         const observer = new MutationObserver(schedule);
         observer.observe(total, {characterData:true, subtree:true, childList:true});
+        const activity = document.querySelector('[data-testid="your-activity-card"]');
+        if (activity) observer.observe(activity, {characterData:true, subtree:true});
         current = {total, original:total.textContent, observer,
           controller:new AbortController(), time:Date.now()};
         load(current, token);

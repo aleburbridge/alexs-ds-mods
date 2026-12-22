@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'), vm=require('node:vm'),fs=require('node:fs');
 const context={location:{origin:'https://app.dreaming.com'},window:{top:null}};
 context.window.top=context.window;
-vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../extension/achievements.js'),'utf8').split('  const css =')[0]+'Object.assign(globalThis, {summarize,describe,inputTime,suggestions,timeLeft});})();',context);
-const {summarize,describe,inputTime,suggestions,timeLeft}=context;
+vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../extension/achievements.js'),'utf8').split('  const css =')[0]+'Object.assign(globalThis, {summarize,describe,inputTime,formatCalendar,suggestions,timeLeft});})();',context);
+const {summarize,describe,inputTime,formatCalendar,suggestions,timeLeft}=context;
 const history={full:true,watchedVideos:[{videoId:'a',watched:true},{videoId:'a',watched:true},{videoId:'b',watched:false,watchPosition:120},{videoId:'c',watched:true},{videoId:'d',watched:true}]};
 const v=(_id,seriesId,level='beginner')=>({_id,seriesId,level,duration:1800,guides:['A','B'],language:'es'});
 const catalog={videos:[v('a',1),v('a',1),v('b',1),v('c',2),v('d',3),v('e',4)],guides:[{name:'A',country:'Spain'},{name:'B',country:'Spain'}]};
@@ -29,10 +29,31 @@ for(const earned of [true,false]){
  assert.equal(p.teachers[2].watched,4200);
 }
 console.log('PASS 0 seconds, fractional, one second short, exactly one hour and over an hour on both earned and locked badges');
-for (const [platform,outside,expected] of [[125*3600+31*60+59,60,'125 hours 32 minutes'],[0,0,'0 hours 0 minutes'],[3600,60,'1 hour 1 minute'],[3599,1,'1 hour 0 minutes'],[null,null,null],[120,undefined,'0 hours 2 minutes']]){
+for (const [platform,outside,expected] of [[125*3600+31*60+59,60,'125h 32m'],[0,0,'0h 0m'],[3600,60,'1h 1m'],[3599,1,'1h 0m'],[null,null,null],[120,undefined,'0h 2m']]){
  assert.equal(inputTime({cumulativeWatchTimes:{es:platform,fr:5000}, externalTimeSummary:{es:{timeSeconds:outside},fr:{timeSeconds:1000}}}),expected)
 }
 console.log('PASS Spanish total and minute boundaries');
+
+// Keep both nodes intact when React reuses a calendar cell for another month.
+context.Node = {TEXT_NODE: 3};
+const number = {nodeType: 3, data: '125', nextSibling: {textContent: 'm'}};
+const cell = {
+  firstChild: number,
+  get textContent() { return number.data + (number.nextSibling?.textContent || ''); },
+  classList: {add(name) { assert.equal(name, 'dsp-day-time'); }}
+};
+context.document = {querySelector: () => ({querySelectorAll: () => [cell]})};
+formatCalendar();
+formatCalendar();
+assert.equal(cell.textContent, '2h 5m');
+number.data = '60';
+formatCalendar();
+assert.equal(cell.textContent, '1h 0m');
+number.nextSibling = null;
+number.data = '7m';
+formatCalendar();
+assert.equal(cell.textContent, '0h 7m');
+console.log('PASS calendar labels, repeated renders and month changes');
 function sample(id,done,length,position=0,count=10,cut=0) {
  const videos=Array.from({length:count},(_,i)=>({...v(id+i,id),duration:length,endCutout:cut}));
  const watchedVideos=videos.map((x,i)=>({videoId:x._id,watched:i<done,watchPosition:i===done?position:0}));
