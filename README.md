@@ -4,7 +4,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ## Setup
 
-### Chrome 130 or later
+### Chrome
 
 1. [Download the Chrome ZIP](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/oxhouse-ds-mod-chrome.zip) and extract it into a folder you’ll keep. No Python needed.
 2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the extracted folder containing `manifest.json`.
@@ -12,7 +12,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 To build from source, run `python3 build.py --chrome` and load `dist/chrome`.
 
-### Firefox 142 or later
+### Firefox
 
 1. [Download the source ZIP](https://github.com/aleburbridge/alexs-ds-mods/archive/refs/heads/main.zip) and extract it.
 2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `extension/manifest.json` in the extracted folder.
@@ -20,7 +20,7 @@ To build from source, run `python3 build.py --chrome` and load `dist/chrome`.
 
 Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) when you restart it. Repeat step 2 to load the extension again.
 
-### Violentmonkey
+### Violentmonkey (Firefox - saves you from reloading the extension on every startup)
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/get-it/) and [Python 3](https://www.python.org/downloads/). No extra Python packages are needed.
 2. Open a terminal in the folder containing `build.py` and run **one** command.
