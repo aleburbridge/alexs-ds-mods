@@ -6,9 +6,19 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ### Chrome 130 or later
 
-1. Run `python3 build.py --chrome` in the project folder.
-2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select `dist/chrome`.
+1. [Download the Chrome ZIP](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/oxhouse-ds-mod-chrome.zip) and extract it into a folder you’ll keep. No Python needed.
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the extracted folder containing `manifest.json`.
 3. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress). For YouTube logging, click the extension icon, select **Find my ID → Save user ID** and reload any open YouTube tabs.
+
+To build from source, run `python3 build.py --chrome` and load `dist/chrome`.
+
+### Firefox 142 or later
+
+1. [Download the source ZIP](https://github.com/aleburbridge/alexs-ds-mods/archive/refs/heads/main.zip) and extract it.
+2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `extension/manifest.json` in the extracted folder.
+3. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. For YouTube logging, click the extension icon, select **Find my ID → Save user ID** and reload any open YouTube tabs.
+
+Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) when you restart it. Repeat step 2 to load the extension again.
 
 ### Violentmonkey
 
@@ -30,18 +40,6 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Calendar view shows hours instead of minutes
 - More!
   
-<details>
-<summary><strong>Alternative setup for Firefox 142 or later</strong></summary>
-
-This [temporary add-on](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) includes all features and needs no build step. Firefox removes it when you restart the browser.
-
-1. Open `about:debugging#/runtime/this-firefox` in Firefox.
-2. Click **Load Temporary Add-on** and select `extension/manifest.json` in the extracted folder.
-3. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) in the same Firefox profile and reload the page.
-4. For YouTube logging, click the extension’s toolbar icon, then **Find my ID → Save user ID**. Reload any open YouTube tabs.
-
-</details>
-
 ## Screenshots
 
 ### Badges page
