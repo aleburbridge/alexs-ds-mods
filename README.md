@@ -34,15 +34,6 @@ This [temporary add-on](https://extensionworkshop.com/documentation/develop/temp
 
 </details>
 
-## Features
-
-- **Achievement progress** — See how close you are to unlocking series, teacher, and country badges on your profile.
-- **Series suggestions** — Open a series badge to see episode counts, guides, and links to unfinished series, sorted by estimated time left.
-- **Time by teacher** — Search by name or filter by estimated watch time. Open **Fluent in People** to see who’s closest to one hour and who’s already there.
-- **Progress calendar** — Read daily activity and total Spanish input in hours and minutes, like `2h 5m`. The total includes outside time.
-- **Theater mode** — Press **T** or click **Theater mode** below a video to toggle the wider player. It works in windows at least 768 pixels wide and remembers your choice.
-- **YouTube logging** — Use the arrow next to **Log to Dreaming Spanish** to choose the exact length, current playback position, or a custom duration. Click the log button to save it.
-
 ## Screenshots
 
 ### Badges page
@@ -62,8 +53,8 @@ This [temporary add-on](https://extensionworkshop.com/documentation/develop/temp
 
 <table>
   <tr>
-    <th>Before (unlocked badge)</th>
-    <th>After (sample progress)</th>
+    <th>Before</th>
+    <th>After</th>
   </tr>
   <tr>
     <td valign="top"><img src="docs/screenshots/series-before.png" width="387" alt="Finding Your Feet badge confirming completion of ten Beginner series"></td>
