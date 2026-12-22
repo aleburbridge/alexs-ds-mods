@@ -1,0 +1,20 @@
+# Local builds and dependencies
+/dist/
+/web-ext-artifacts/
+*.zip
+*.xpi
+node_modules/
+__pycache__/
+.DS_Store
+
+# Private settings and captures
+.env*
+*.local
+*.har
+*.log
+*.sqlite*
+*.png
+*.jpg
+*.webp
+/private/
+/captures/

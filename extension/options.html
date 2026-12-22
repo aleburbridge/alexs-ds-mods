@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log to Dreaming Spanish · Settings</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="options.css">
+  <script defer src="options.js"></script>
+</head>
+<body>
+  <main>
+    <header><img src="icon.svg" width="34" height="34" alt="">Log to Dreaming Spanish</header>
+    <section>
+      <div id="setup">
+        <h1>Connect your account</h1>
+        <p>Choose which Dreaming Spanish account to use when you log a video from YouTube.</p>
+        <form novalidate>
+          <label for="userId">Dreaming user ID</label>
+          <div class="field">
+            <input id="userId" type="text" required placeholder="Paste your 24-character ID" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="feedback guide">
+            <button id="lookup" type="button">Find my ID</button>
+          </div>
+          <div id="feedback" role="status"></div>
+          <div id="guide">
+            <h2>Where do I find my ID?</h2>
+            <p><a href="https://app.dreaming.com/spanish/progress" target="_blank" rel="noopener noreferrer">Sign in to Dreaming ↗</a> in this Firefox profile. Come back here and select <strong>Find my ID</strong> to fill in the field.</p>
+            <details>
+              <summary>Find it manually in Firefox</summary>
+              <ol>
+                <li>On the signed-in Dreaming tab, open Firefox’s <strong>Network</strong> monitor with <kbd>⌘ Option E</kbd> on Mac or <kbd>Ctrl Shift E</kbd> on Windows or Linux.</li>
+                <li>Reload the Dreaming tab. Filter requests by <code>user?timezone</code> and select the matching request.</li>
+                <li>Open <strong>Response</strong>, expand <code>user</code> and copy just the value of <code>userId</code> without quotes. Paste it above.</li>
+              </ol>
+              <p>Only copy the ID. Keep your password, request headers and sign-in token private.</p>
+            </details>
+          </div>
+          <div class="actions">
+            <button class="primary" type="submit" id="save">Save user ID</button>
+            <button id="cancel" type="button" hidden>Cancel</button>
+          </div>
+        </form>
+      </div>
+      <div id="connected" hidden>
+        <h1 tabindex="-1">Your ID is saved</h1>
+        <p id="savedId"></p>
+        <p>On YouTube, click <strong>Log to Dreaming Spanish</strong> next to Like. Select the arrow first if you want to adjust the duration.</p>
+        <div class="actions">
+          <a class="primary" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube ↗</a>
+          <button id="change" type="button">Change ID</button>
+          <button id="forget" type="button">Forget ID</button>
+        </div>
+      </div>
+    </section>
+    <footer>Firefox stores a fingerprint of your ID and its last four characters locally. Each time you log a video, the extension checks that you’re signed in to the matching Dreaming account.</footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light dark;
+  --page: #f8f6f1;
+  --surface: white;
+  --ink: #272321;
+  --muted: #605c57;
+  --line: #dfdbd5;
+  --accent: #a63120;
+  --input: #fff;
+  --soft: #f8f6f2;
+  --good: #166445;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #171616;
+    --surface: #242322;
+    --ink: #faf7f2;
+    --muted: #c7c0b9;
+    --line: #474341;
+    --accent: #ffad98;
+    --input: #1d1c1b;
+    --soft: #302e2c;
+    --good: #9dd8b4;
+  }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif }
+main { width: min(568px, 92%); margin: clamp(24px, 7vh, 84px) auto }
+header { display: flex; align-items: center; gap: 10px; margin: 0 0 18px 3px; font-size: 16px; font-weight: 680 }
+section { background: var(--surface); padding: clamp(20px, 5vw, 34px); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 6px 24px #241b0c08 }
+h1 { margin: 0 0 8px; font-size: clamp(23px, 5vw, 28px); line-height: 1.2; letter-spacing: -.04em }
+h2 { font-size: 15px; margin: 0 0 4px }
+p { margin: 0 0 14px; color: var(--muted) }
+strong { color: var(--ink); font-weight: 620 }
+label { display: block; font-weight: 630; margin: 24px 0 8px }
+.field, .actions { display: flex; gap: 10px; flex-wrap: wrap }
+.actions { margin-top: 22px }
+input, button, .primary { color: var(--ink); background: var(--input); border: 1px solid var(--line); font: inherit; padding: 10px 14px; border-radius: 10px }
+input { flex: 1 1 230px; min-width: 0; font: 15px/1.5 ui-monospace, monospace }
+input::placeholder { font: 14px/1.5 system-ui, sans-serif }
+button, .primary { font-weight: 620; font-size: 14px; cursor: pointer; text-decoration: none }
+button:hover { background: var(--soft) }
+button:disabled { opacity: .65; cursor: progress }
+.primary { background: #a93120; color: white; border-color: transparent }
+.primary:hover { background: #8c2719 }
+:focus-visible { outline: 3px solid #538ee7; outline-offset: 3px }
+#guide { background: var(--soft); padding: 16px 18px; border-radius: 12px; font-size: 14px; margin-top: 18px }
+#guide p { margin-bottom: 8px }
+summary, a { cursor: pointer; color: var(--accent); font-weight: 600; text-underline-offset: 3px }
+ol { padding-left: 20px }
+li + li { margin-top: 9px }
+code, kbd { font-size: 13px; white-space: nowrap }
+#feedback:not(:empty) { margin-top: 9px; color: var(--good); font-size: 14px }
+#feedback.error:not(:empty) { color: var(--accent) }
+footer { padding: 16px 5px; color: var(--muted); font-size: 13px }
+@media (max-width: 460px) { .field > * { width: 100% } }

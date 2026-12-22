@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "Log to Dreaming Spanish",
+  "description": "Log YouTube videos and see achievement progress on your Dreaming Spanish profile.",
+  "version": "1.9.0",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "youtube-dreaming-spanish@personal.local",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": [
+          "browsingActivity",
+          "websiteContent",
+          "authenticationInfo"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://app.dreaming.com/*"
+  ],
+  "action": {
+    "default_title": "Dreaming Spanish settings"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "youtube.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://app.dreaming.com/*"
+      ],
+      "js": [
+        "achievements.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
