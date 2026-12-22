@@ -32,14 +32,22 @@ Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/
 4. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. Check that **Total input time** shows hours and minutes.
 5. **For YouTube logging**, open the Violentmonkey menu on the signed-in Dreaming tab and select **Use this Dreaming account**. Reload any open YouTube tabs.
 
-## Features 
+## Features
 
-- Embeds a "Log to Dreaming Spanish" to Youtube
-- Theater mode for the Dreaming Spanish video player
-- Badge progress
-- Calendar view shows hours instead of minutes
-- More!
-  
+- “Log to Dreaming Spanish” button on YouTube
+- Log the full video, current timestamp or custom duration
+- Video title and link saved with each entry
+- Account checks and same-day duplicate prevention
+- Logged time with a link to your progress
+- Theater mode with a `T` shortcut and saved preference
+- Total input and calendar times in hours and minutes
+- Badge progress bars, counts and challenge goals
+- Completed series by level, with guides and episode counts
+- Series suggestions ranked by time left
+- Estimated watch time by country and teacher
+- Teacher search and watch time filters
+- Teachers closest to one hour, with minutes left
+
 ## Screenshots
 
 ### Badges page
