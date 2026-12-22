@@ -1,4 +1,4 @@
-# 🇪🇸 Dreaming Spanish tools
+# 🇪🇸 Alex's DS mods
 
 Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spanish/progress)
 
