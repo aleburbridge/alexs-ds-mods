@@ -51,8 +51,8 @@ This [temporary add-on](https://extensionworkshop.com/documentation/develop/temp
     <th>After</th>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/screenshots/series-before.png" width="387" alt="Finding Your Feet badge confirming completion of ten Beginner series"></td>
-    <td valign="top"><img src="docs/screenshots/series.png" width="360" alt="Beginner series badge showing six of ten series complete and the shortest series to finish"></td>
+    <td valign="top"><img src="docs/screenshots/series-before.png" width="373" alt="Finding Your Feet badge confirming completion of ten Beginner series"></td>
+    <td valign="top"><img src="docs/screenshots/series.png" width="373" alt="Finding Your Feet badge with a full 10/10 progress bar and a list of completed Beginner series with episode counts"></td>
   </tr>
 </table>
 
