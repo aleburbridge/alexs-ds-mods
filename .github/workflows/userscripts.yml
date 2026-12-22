@@ -1,0 +1,61 @@
+name: Publish Violentmonkey scripts
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - userscripts/**
+      - extension/achievements.js
+      - extension/theater.js
+      - build.py
+      - .github/workflows/userscripts.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: publish-userscripts
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Test and build
+        run: |
+          node tests/tracker.cjs
+          node tests/logger.cjs
+          python3 build.py --userscripts
+          for file in dist/userscripts/*.user.js; do
+            node --check "$file"
+          done
+      - name: Publish standalone scripts
+        run: |
+          source_commit=$(git rev-parse --short HEAD)
+          # Count commits to each script's inputs so unrelated changes don't trigger updates.
+          version_script() {
+            file="dist/userscripts/$1.user.js"
+            shift
+            revision=$(git rev-list --full-history --count HEAD -- build.py .github/workflows/userscripts.yml "$@")
+            sed -i.bak "/^\/\/ @version /s/$/.$revision/" "$file"
+          }
+          version_script tracker userscripts/tracker.header.js extension/achievements.js extension/theater.js
+          version_script logger "userscripts/Log to Dreaming Spanish.user.js"
+
+          branch=codex/userscripts
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            git switch --detach "origin/$branch"
+          else
+            git switch --orphan "$branch"
+          fi
+          cp dist/userscripts/*.user.js .
+          git add tracker.user.js logger.user.js
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Build userscripts from $source_commit"
+          git push origin "HEAD:refs/heads/$branch"

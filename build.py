@@ -1,4 +1,4 @@
-"""Build a Violentmonkey, Firefox or Chrome package."""
+"""Build a browser package or standalone Violentmonkey scripts."""
 import json
 from argparse import ArgumentParser
 from pathlib import Path
@@ -12,6 +12,22 @@ OUTPUT = ROOT / "oxhouse-ds-mod.zip"
 CHROME_OUTPUT = ROOT / "dist" / "oxhouse-ds-mod-chrome.zip"
 LOGGER = "Log to Dreaming Spanish.user.js"
 TRACKER = "Dreaming Spanish Achievement Progress.user.js"
+
+
+def tracker_script():
+    return b"\n".join(path.read_bytes() for path in (
+        USERSCRIPTS / "tracker.header.js",
+        EXTENSION / "achievements.js",
+        EXTENSION / "theater.js",
+    ))
+
+
+def build_userscripts():
+    output = ROOT / "dist" / "userscripts"
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "tracker.user.js").write_bytes(tracker_script())
+    (output / "logger.user.js").write_bytes((USERSCRIPTS / LOGGER).read_bytes())
+    print(output)
 
 
 def package_extension(archive, chrome):
@@ -40,12 +56,7 @@ def build(*, firefox=False, chrome=False, with_logger=False):
             if firefox or chrome:
                 package_extension(archive, chrome)
             else:
-                tracker = b"\n".join(path.read_bytes() for path in (
-                    USERSCRIPTS / "tracker.header.js",
-                    EXTENSION / "achievements.js",
-                    EXTENSION / "theater.js",
-                ))
-                archive.writestr(TRACKER, tracker)
+                archive.writestr(TRACKER, tracker_script())
                 if with_logger:
                     archive.write(USERSCRIPTS / LOGGER, LOGGER)
         if chrome:
@@ -60,7 +71,12 @@ def build(*, firefox=False, chrome=False, with_logger=False):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
+    options.add_argument("--userscripts", action="store_true", help="Build both .user.js files in dist/userscripts/")
     options.add_argument("--with-logger", action="store_true", help="Include the YouTube userscript")
     options.add_argument("--firefox", action="store_true", help="Build the Firefox extension instead")
     options.add_argument("--chrome", action="store_true", help="Build the Chrome extension in dist/")
-    build(**vars(parser.parse_args()))
+    args = parser.parse_args()
+    if args.userscripts:
+        build_userscripts()
+    else:
+        build(firefox=args.firefox, chrome=args.chrome, with_logger=args.with_logger)

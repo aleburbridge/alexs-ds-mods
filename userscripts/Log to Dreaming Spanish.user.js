@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         Log to Dreaming Spanish
 // @namespace    local.dreaming.spanish
-// @version      1.2.0
+// @version      1.2.1
+// @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
+// @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @description  Add watching time from the YouTube action bar.
 // @match        https://www.youtube.com/*
 // @match        https://app.dreaming.com/*

@@ -12,6 +12,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Series suggestions ranked by time left
 - Estimated watch time by country and teacher
 - Teacher search and watch time filters
+- Automatic Violentmonkey updates from GitHub
 
 ## Screenshots
 
@@ -69,16 +70,12 @@ Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/
 
 ### 🐵 Violentmonkey (Firefox - saves you from reloading the extension on every startup)
 
-1. Install [Violentmonkey](https://violentmonkey.github.io/get-it/) and [Python 3](https://www.python.org/downloads/). No extra Python packages are needed.
-2. Open a terminal in the folder containing `build.py` and run **one** command.
-   - **Dreaming only** — `python3 build.py`
-   - **Dreaming and YouTube** — `python3 build.py --with-logger`
+1. Install [Violentmonkey](https://violentmonkey.github.io/get-it/).
+2. Open the [Dreaming tracker](https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js) and optionally the [YouTube logger](https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js). Click **Install** or **Reinstall** for each script. If you used a ZIP or localhost, close any tracking tabs and use these links once to switch.
+3. In **Violentmonkey → Settings → Check for script updates**, select **Daily**. You can close the installer tabs. Reload open Dreaming or YouTube pages after an update.
+4. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress). For YouTube logging, select **Use this Dreaming account** in the Violentmonkey menu on that tab and reload YouTube.
 
-   On Windows, use `py` if `python3` isn't recognized.
-3. Click the Violentmonkey toolbar icon and choose **Open Dashboard → Settings → Import from zip**. Select the new `oxhouse-ds-mod.zip` next to `build.py` without extracting it.
-4. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. Check that **Total input time** shows hours and minutes.
-5. **For YouTube logging**, open the Violentmonkey menu on the signed-in Dreaming tab and select **Use this Dreaming account**. Reload any open YouTube tabs.
-
+GitHub Actions publishes the scripts when their source changes on `main`. To build them locally, run `python3 build.py --userscripts`. For ZIP import, run `python3 build.py` or `python3 build.py --with-logger`.
 
 ## Disclaimer
 
