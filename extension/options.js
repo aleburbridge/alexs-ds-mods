@@ -1,4 +1,5 @@
 "use strict";
+const api = globalThis.browser ?? globalThis.chrome;
 const byId = id => document.getElementById(id);
 const input = byId("userId");
 const feedback = byId("feedback");
@@ -15,7 +16,7 @@ function busy(value) {
 }
 
 async function showSettings(edit = false) {
-  const {account, ending} = await browser.storage.local.get(["account", "ending"]);
+  const {account, ending} = await api.storage.local.get(["account", "ending"]);
   const configured = !!account && !edit;
   byId("setup").hidden = configured;
   byId("connected").hidden = !configured;
@@ -35,12 +36,12 @@ byId("lookup").onclick = async () => {
   busy(true);
   notice("Looking up the account signed in to Dreaming…");
   try {
-    const result = await browser.runtime.sendMessage({action: "lookup"});
+    const result = await api.runtime.sendMessage({action: "lookup"});
     if (result?.userId) {
       input.value = result.userId;
       notice("ID found. Select Save user ID to use this account.");
     } else if (result === "signin") {
-      notice("Sign in to Dreaming in this Firefox profile, then try again.", true);
+      notice("Sign in to Dreaming in this browser profile, then try again.", true);
     } else {
       notice("Couldn’t find your ID. Check your connection or use the manual steps below.", true);
     }
@@ -62,7 +63,7 @@ form.onsubmit = async event => {
   }
   busy(true);
   try {
-    const result = await browser.runtime.sendMessage({action: "configure", userId});
+    const result = await api.runtime.sendMessage({action: "configure", userId});
     if (result?.status !== "configured") throw new Error("Settings not saved");
     await showSettings();
   } catch {
@@ -74,7 +75,7 @@ form.onsubmit = async event => {
 byId("change").onclick = () => showSettings(true);
 byId("cancel").onclick = () => showSettings();
 byId("forget").onclick = async () => {
-  await browser.storage.local.remove(["account", "ending"]);
+  await api.storage.local.remove(["account", "ending"]);
   await showSettings();
 };
 showSettings();

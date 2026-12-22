@@ -1,22 +1,23 @@
 "use strict";
+const api = globalThis.browser ?? globalThis.chrome;
 
 const PROGRESS = "https://app.dreaming.com/spanish/progress/time-outside";
 const busy = new Map();
 
 async function openSettings() {
   try {
-    await browser.runtime.openOptionsPage();
+    await api.runtime.openOptionsPage();
   } catch {
-    await browser.tabs.create({url: browser.runtime.getURL("options.html")});
+    await api.tabs.create({url: api.runtime.getURL("options.html")});
   }
 }
 
-browser.runtime.onInstalled.addListener(async ({reason}) => {
-  if (reason === "install" || (reason === "update" && !(await browser.storage.local.get("account")).account)) {
+api.runtime.onInstalled.addListener(async ({reason}) => {
+  if (reason === "install" || (reason === "update" && !(await api.storage.local.get("account")).account)) {
     await openSettings();
   }
 });
-browser.action.onClicked.addListener(openSettings);
+api.action.onClicked.addListener(openSettings);
 
 function localDay() {
   const d = new Date();
@@ -34,7 +35,7 @@ async function digest(text) {
   return Array.from(new Uint8Array(data), x => x.toString(16).padStart(2, "0")).join("");
 }
 
-// Runs in Firefox's isolated world in a Dreaming tab. Authorization stays on
+// Runs in the extension's isolated world in a Dreaming tab. Authorization stays on
 // that origin. Do not return the session, the profile or raw API responses.
 async function onDreaming(expected, entry) {
   const origin = "https://app.dreaming.com";
@@ -85,22 +86,22 @@ async function onDreaming(expected, entry) {
 }
 
 async function requestDreaming(account, entry) {
-  const tabs = await browser.tabs.query({url: "https://app.dreaming.com/*"});
+  const tabs = await api.tabs.query({url: "https://app.dreaming.com/*"});
   const existing = tabs.find(t => !t.discarded && !t.incognito && t.status === "complete");
   let tab = existing;
   let dispatched = false;
   try {
     if (!tab) {
-      tab = await browser.tabs.create({url: PROGRESS, active: false});
+      tab = await api.tabs.create({url: PROGRESS, active: false});
       const deadline = Date.now() + 12000;
       do {
         await new Promise(resolve => setTimeout(resolve, 120));
-        tab = await browser.tabs.get(tab.id);
+        tab = await api.tabs.get(tab.id);
       } while (tab.status !== "complete" && Date.now() < deadline);
     }
     if (!tab.url?.startsWith("https://app.dreaming.com/")) return "signin";
     dispatched = true;
-    const [result] = await browser.scripting.executeScript({
+    const [result] = await api.scripting.executeScript({
       target: {tabId: tab.id}, func: onDreaming, args: [account, entry]
     });
     return result?.result || (entry ? "uncertain" : "unavailable");
@@ -110,15 +111,15 @@ async function requestDreaming(account, entry) {
     // Never close an existing Dreaming tab or a tab the user has taken over.
     if (!existing && tab) {
       try {
-        const current = await browser.tabs.get(tab.id);
-        if (!current.active && current.url === PROGRESS) await browser.tabs.remove(tab.id);
+        const current = await api.tabs.get(tab.id);
+        if (!current.active && current.url === PROGRESS) await api.tabs.remove(tab.id);
       } catch { /* Already closed. */ }
     }
   }
 }
 
 async function save(key, date, message, account) {
-  const store = browser.storage.local;
+  const store = api.storage.local;
   const previous = (await store.get(key))[key];
   if (previous?.saved) return {status: "saved", seconds: previous.seconds};
   // Retain the same request on a lost response, including across page reloads.
@@ -142,7 +143,7 @@ async function save(key, date, message, account) {
 }
 
 async function handle(message) {
-  const {account} = await browser.storage.local.get("account");
+  const {account} = await api.storage.local.get("account");
   if (!account || message.action === "setup") {
     if (message.action !== "status") await openSettings();
     return {status: "setup"};
@@ -151,7 +152,7 @@ async function handle(message) {
   const key = "log/" + date + "/" + await digest(account + "/" + message.videoId);
   if (busy.has(key)) return busy.get(key);
   if (message.action === "status") {
-    const record = (await browser.storage.local.get(key))[key];
+    const record = (await api.storage.local.get(key))[key];
     if (record?.saved) return {status: "saved", seconds: record.seconds};
     if (record?.pending) return {status: "uncertain", seconds: record.pending.timeSeconds, locked: true};
     return {status: "ready"};
@@ -165,14 +166,14 @@ async function handle(message) {
   return pending;
 }
 
-browser.runtime.onMessage.addListener((message, sender) => {
-  if (sender.id !== browser.runtime.id) return;
-  if (sender.url === browser.runtime.getURL("options.html")) {
+function routeMessage(message, sender) {
+  if (sender.id !== api.runtime.id) return;
+  if (sender.url === api.runtime.getURL("options.html")) {
     if (message?.action === "lookup") return requestDreaming(null, null);
     if (message?.action === "configure" && typeof message.userId === "string" &&
         /^[a-f0-9]{24}$/.test(message.userId)) {
       return digest(message.userId).then(async account => {
-        await browser.storage.local.set({account, ending: message.userId.slice(-4)});
+        await api.storage.local.set({account, ending: message.userId.slice(-4)});
         return {status: "configured"};
       });
     }
@@ -185,12 +186,22 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (url.origin !== "https://www.youtube.com" || url.pathname !== "/watch" ||
       url.searchParams.get("v") !== message.videoId) return;
   return handle(message);
+}
+
+// Keep the channel open on Chrome versions without Promise-based listeners.
+api.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const pending = routeMessage(message, sender);
+  if (!pending) return;
+  pending.then(sendResponse, () => sendResponse(
+    message.action === "log" ? {status: "uncertain", locked: true} : {status: "unavailable"}
+  ));
+  return true;
 });
 
 // Keep local receipts for the current calendar day only.
 async function prune() {
-  const keys = await browser.storage.local.getKeys();
+  const keys = await api.storage.local.getKeys();
   const today = "log/" + localDay() + "/";
-  await browser.storage.local.remove(keys.filter(k => k.startsWith("log/") && !k.startsWith(today)));
+  await api.storage.local.remove(keys.filter(k => k.startsWith("log/") && !k.startsWith(today)));
 }
 prune().catch(() => {});

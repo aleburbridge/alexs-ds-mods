@@ -24,13 +24,13 @@
           <div id="feedback" role="status"></div>
           <div id="guide">
             <h2>Where do I find my ID?</h2>
-            <p><a href="https://app.dreaming.com/spanish/progress" target="_blank" rel="noopener noreferrer">Sign in to Dreaming ↗</a> in this Firefox profile. Come back here and select <strong>Find my ID</strong> to fill in the field.</p>
+            <p><a href="https://app.dreaming.com/spanish/progress" target="_blank" rel="noopener noreferrer">Sign in to Dreaming ↗</a> in this browser profile. Come back here and select <strong>Find my ID</strong> to fill in the field.</p>
             <details>
-              <summary>Find it manually in Firefox</summary>
+              <summary>Find it manually</summary>
               <ol>
-                <li>On the signed-in Dreaming tab, open Firefox’s <strong>Network</strong> monitor with <kbd>⌘ Option E</kbd> on Mac or <kbd>Ctrl Shift E</kbd> on Windows or Linux.</li>
+                <li>On the signed-in Dreaming tab, open Developer Tools with <kbd>⌘ Option I</kbd> on Mac or <kbd>Ctrl Shift I</kbd> on Windows or Linux. Select <strong>Network</strong>.</li>
                 <li>Reload the Dreaming tab. Filter requests by <code>user?timezone</code> and select the matching request.</li>
-                <li>Open <strong>Response</strong>, expand <code>user</code> and copy just the value of <code>userId</code> without quotes. Paste it above.</li>
+                <li>Open <strong>Preview</strong> in Chrome or <strong>Response</strong> in Firefox, expand <code>user</code> and copy just the value of <code>userId</code> without quotes. Paste it above.</li>
               </ol>
               <p>Only copy the ID. Keep your password, request headers and sign-in token private.</p>
             </details>
@@ -52,7 +52,7 @@
         </div>
       </div>
     </section>
-    <footer>Firefox stores a fingerprint of your ID and its last four characters locally. Each time you log a video, the extension checks that you’re signed in to the matching Dreaming account.</footer>
+    <footer>The extension stores a fingerprint of your ID and its last four characters locally. Each time you log a video, it checks that you’re signed in to the matching Dreaming account.</footer>
   </main>
 </body>
 </html>

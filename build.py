@@ -1,4 +1,5 @@
-"""Replace the single local package only after a successful build."""
+"""Build a Violentmonkey, Firefox or Chrome package."""
+import json
 from argparse import ArgumentParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,18 +9,36 @@ ROOT = Path(__file__).resolve().parent
 EXTENSION = ROOT / "extension"
 USERSCRIPTS = ROOT / "userscripts"
 OUTPUT = ROOT / "oxhouse-ds-mod.zip"
+CHROME_OUTPUT = ROOT / "dist" / "oxhouse-ds-mod-chrome.zip"
 LOGGER = "Log to Dreaming Spanish.user.js"
 TRACKER = "Dreaming Spanish Achievement Progress.user.js"
 
 
-def build(*, firefox=False, with_logger=False):
+def package_extension(archive, chrome):
+    if chrome:
+        manifest = json.loads((EXTENSION / "manifest.json").read_text(encoding="utf-8"))
+        del manifest["browser_specific_settings"]
+        manifest["minimum_chrome_version"] = "130"  # storage.local.getKeys()
+        worker, = manifest["background"]["scripts"]
+        manifest["background"] = {"service_worker": worker}
+        manifest["icons"] = {str(n): f"icon{n}.png" for n in (16, 32, 48, 128)}
+        archive.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
+        for name in manifest["icons"].values():
+            archive.write(EXTENSION / name, name)
+    else:
+        archive.write(EXTENSION / "manifest.json", "manifest.json")
+    for name in ("achievements.js", "theater.js", "background.js", "youtube.js",
+                 "icon.svg", "options.html", "options.css", "options.js"):
+        archive.write(EXTENSION / name, name)
+
+
+def build(*, firefox=False, chrome=False, with_logger=False):
+    output = CHROME_OUTPUT if chrome else OUTPUT
     with TemporaryDirectory(dir=ROOT) as temp:
-        package = Path(temp) / OUTPUT.name
+        package = Path(temp) / output.name
         with ZipFile(package, "w", ZIP_DEFLATED) as archive:
-            if firefox:
-                for name in ("manifest.json", "achievements.js", "theater.js", "background.js",
-                             "youtube.js", "icon.svg", "options.html", "options.css", "options.js"):
-                    archive.write(EXTENSION / name, name)
+            if firefox or chrome:
+                package_extension(archive, chrome)
             else:
                 tracker = b"\n".join(path.read_bytes() for path in (
                     USERSCRIPTS / "tracker.header.js",
@@ -29,8 +48,13 @@ def build(*, firefox=False, with_logger=False):
                 archive.writestr(TRACKER, tracker)
                 if with_logger:
                     archive.write(USERSCRIPTS / LOGGER, LOGGER)
-        package.replace(OUTPUT)
-    print(OUTPUT)
+        if chrome:
+            unpacked = output.parent / "chrome"
+            with ZipFile(package) as archive:
+                archive.extractall(unpacked)
+            print(unpacked)
+        package.replace(output)
+    print(output)
 
 
 if __name__ == "__main__":
@@ -38,4 +62,5 @@ if __name__ == "__main__":
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--with-logger", action="store_true", help="Include the YouTube userscript")
     options.add_argument("--firefox", action="store_true", help="Build the Firefox extension instead")
+    options.add_argument("--chrome", action="store_true", help="Build the Chrome extension in dist/")
     build(**vars(parser.parse_args()))

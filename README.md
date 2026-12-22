@@ -4,6 +4,12 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ## Setup
 
+### Chrome 130 or later
+
+1. Run `python3 build.py --chrome` in the project folder.
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select `dist/chrome`.
+3. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress). For YouTube logging, click the extension icon, select **Find my ID → Save user ID** and reload any open YouTube tabs.
+
 ### Violentmonkey
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/get-it/) and [Python 3](https://www.python.org/downloads/). No extra Python packages are needed.

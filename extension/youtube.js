@@ -1,9 +1,10 @@
 (() => {
   "use strict";
+  const api = globalThis.browser ?? globalThis.chrome;
   const progress = "https://app.dreaming.com/spanish/progress/time-outside";
   const errors = {
     account: "A different Dreaming account is signed in. Switch accounts and try again.",
-    signin: "Sign in to Dreaming in this Firefox profile, then try again.",
+    signin: "Sign in to Dreaming in this browser profile, then try again.",
     unavailable: "Couldn’t reach Dreaming. Check your connection and site permissions.",
     uncertain: "Save unconfirmed. Check your log or retry the same entry.",
     invalid: "Dreaming couldn’t accept this entry. Check the duration.",
@@ -256,7 +257,7 @@
       const request = state = {id, day, status: "checking", length, reason};
       render();
       try {
-        const result = await browser.runtime.sendMessage({action: "status", videoId: id});
+        const result = await api.runtime.sendMessage({action: "status", videoId: id});
         if (request !== state) return;
         Object.assign(state, result || {status: "ready"}, {custom: result?.seconds});
       } catch {
@@ -315,7 +316,7 @@
   log.onclick = async event => {
     if (!event.isTrusted || !host.isConnected || log.disabled || !state || state.status === "saved") return;
     if (state.status === "setup") {
-      await browser.runtime.sendMessage({action: "setup", videoId: state.id});
+      await api.runtime.sendMessage({action: "setup", videoId: state.id});
       return;
     }
     const data = metadata();
@@ -325,7 +326,7 @@
     state.status = "sending";
     render();
     try {
-      const result = await browser.runtime.sendMessage({action: "log", videoId: data.id,
+      const result = await api.runtime.sendMessage({action: "log", videoId: data.id,
         title: data.title, seconds: state.custom || defaultSeconds(data.length)});
       if (state !== request) return;
       state.status = result?.status || "unavailable";
@@ -342,7 +343,7 @@
     document.addEventListener(event, refresh, true);
   }
   // Re-check receipts for the new account without reloading the YouTube tab.
-  browser.storage.onChanged.addListener((changes, area) => {
+  api.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.account && changes.account.oldValue !== changes.account.newValue) {
       state = null;
       refresh();
