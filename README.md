@@ -1,14 +1,8 @@
-# Dreaming Spanish tools
+# 🇪🇸 Dreaming Spanish tools
 
-Browser tools for [Dreaming Spanish](https://app.dreaming.com/spanish/progress) that show progress toward badges, expand the video player, and let you log YouTube videos as outside watching time.
-
-**Unofficial project.** I built these tools as a free, non-commercial hobby project simply to make Dreaming Spanish easier and more enjoyable to use. I’m sharing them in case other learners find them useful. I receive nothing in return.
-
-This project is independent of Dreaming Languages, Inc. and YouTube. Neither company endorses or supports it.
+Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spanish/progress)
 
 ## Setup
-
-On GitHub, select **Code → Download ZIP** and extract the archive, or clone this repository. Choose one installation method to avoid duplicate controls.
 
 ### Violentmonkey
 
@@ -71,3 +65,9 @@ This [temporary add-on](https://extensionworkshop.com/documentation/develop/temp
 <p align="center">
   <img src="docs/screenshots/youtube.svg" width="749" alt="Log to Dreaming Spanish button and duration menu outlined in yellow below a YouTube video">
 </p>
+
+## Disclaimer
+
+**Unofficial project.** I built these tools as a free, non-commercial hobby project simply to make Dreaming Spanish easier and more enjoyable to use. I’m sharing them in case other learners find them useful. I receive nothing in return.
+
+This project is independent of Dreaming Languages, Inc. and YouTube. Neither company endorses or supports it.
