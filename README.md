@@ -72,7 +72,7 @@ Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/get-it/).
 2. Open the [Dreaming tracker](https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js) and optionally the [YouTube logger](https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js). Click **Install** or **Reinstall** for each script. If you used a ZIP or localhost, close any tracking tabs and use these links once to switch.
-3. In **Violentmonkey → Settings → Check for script updates**, select **Daily**. You can close the installer tabs. Reload open Dreaming or YouTube pages after an update.
+3. Close the installer tabs. In **Violentmonkey → Settings → Check for script updates**, select **Daily**. Under **Installed scripts**, click **Update all scripts** (the circular arrow) once to run the first check. Reload open Dreaming or YouTube pages after an update.
 4. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress). For YouTube logging, select **Use this Dreaming account** in the Violentmonkey menu on that tab and reload YouTube.
 
 GitHub Actions publishes the scripts when their source changes on `main`. To build them locally, run `python3 build.py --userscripts`. For ZIP import, run `python3 build.py` or `python3 build.py --with-logger`.
