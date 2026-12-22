@@ -1,41 +1,57 @@
 # Dreaming Spanish tools
 
-Track achievements on your own [Dreaming](https://app.dreaming.com/spanish/progress) profile and log YouTube videos as outside watching time. Choose either Violentmonkey or the Firefox extension to avoid duplicate controls.
+Browser tools for [Dreaming Spanish](https://app.dreaming.com/spanish/progress) that show progress toward badges, expand the video player, and let you log YouTube videos as outside watching time.
+
+**Unofficial project.** I built these tools as a free, non-commercial hobby project simply to make Dreaming Spanish easier and more enjoyable to use. I’m sharing them in case other learners find them useful. I receive nothing in return.
+
+This project is independent of Dreaming Languages, Inc. and YouTube. Neither company endorses or supports it.
+
+## Setup
+
+On GitHub, select **Code → Download ZIP** and extract the archive, or clone this repository. Choose one installation method to avoid duplicate controls.
+
+### Violentmonkey
+
+1. Install [Violentmonkey](https://violentmonkey.github.io/get-it/) and [Python 3](https://www.python.org/downloads/). No extra Python packages are needed.
+2. Open a terminal in the folder containing `build.py` and run **one** command.
+   - **Dreaming only** — `python3 build.py`
+   - **Dreaming and YouTube** — `python3 build.py --with-logger`
+
+   On Windows, use `py` if `python3` isn't recognized.
+3. Click the Violentmonkey toolbar icon and choose **Open Dashboard → Settings → Import from zip**. Select the new `oxhouse-ds-mod.zip` next to `build.py` without extracting it.
+4. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. Check that **Total input time** shows hours and minutes.
+5. **For YouTube logging**, open the Violentmonkey menu on the signed-in Dreaming tab and select **Use this Dreaming account**. Reload any open YouTube tabs.
+
+<details>
+<summary><strong>Alternative setup for Firefox 142 or later</strong></summary>
+
+This [temporary add-on](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) includes all features and needs no build step. Firefox removes it when you restart the browser.
+
+1. Open `about:debugging#/runtime/this-firefox` in Firefox.
+2. Click **Load Temporary Add-on** and select `extension/manifest.json` in the extracted folder.
+3. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) in the same Firefox profile and reload the page.
+4. For YouTube logging, click the extension’s toolbar icon, then **Find my ID → Save user ID**. Reload any open YouTube tabs.
+
+</details>
 
 ## Features
 
-- **Series badges** show progress toward each goal. Expand **Closest to finishing** to see series ranked by estimated time left, including ones you haven't started. Each row includes the guides when available.
-- **Fluent in People** shows time watched per teacher. Use **Show more** under **Closest to one hour** to see everyone below an hour, ordered by time remaining. **Already watched** groups teachers at or above an hour.
-- **Progress** shows Spanish input in hours and minutes, including outside time.
-- **YouTube** adds a log button with an adjustable duration. It sends an entry to Dreaming only when you choose to log a video.
+- **Achievement progress** — See how close you are to unlocking series, teacher, and country badges on your profile.
+- **Series suggestions** — Open a series badge to see episode counts, guides, and links to unfinished series, sorted by estimated time left.
+- **Time by teacher** — Search by name or filter by estimated watch time. Open **Fluent in People** to see who’s closest to one hour and who’s already there.
+- **Progress calendar** — Read daily activity and total Spanish input in hours and minutes, like `2h 5m`. The total includes outside time.
+- **Theater mode** — Press **T** or click **Theater mode** below a video to toggle the wider player. It works in windows at least 768 pixels wide and remembers your choice.
+- **YouTube logging** — Use the arrow next to **Log to Dreaming Spanish** to choose the exact length, current playback position, or a custom duration. Click the log button to save it.
 
-Teacher times are estimates based on Dreaming's video history. Shared videos count for each guide, and replays may be missing. Outside time does not count toward individual teachers or series.
+## Screenshots
 
-## Violentmonkey
+The controls below use sample watch history and video details.
 
-1. Run `python3 build.py` from this folder using Python 3. No additional packages are required.
-2. In the Violentmonkey dashboard, import `dist/IMPORT-IN-VIOLENTMONKEY-Dreaming-Spanish.zip`. For the tracker alone, install `dist/Dreaming Spanish Achievement Progress.user.js` instead.
-3. Reload Dreaming. For YouTube logging, sign in to Dreaming, open the Violentmonkey menu on that tab and select **Use this Dreaming account**. Reload any open YouTube tabs.
-
-Repeat step 3 to change the account used for logging. The logger opens a temporary Dreaming tab to verify the signed-in account and submit the entry.
-
-## Firefox extension
-
-For local testing in Firefox 142 or later, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `extension/manifest.json`. Sign in to Dreaming, then select **Find my ID** and **Save user ID** in the extension settings. Temporary add-ons are removed on restart.
-
-The build also produces `dist/DreamingSpanish.zip`, an unsigned Firefox package.
-
-## Privacy
-
-Account setup happens locally. The logger stores a fingerprint of the selected account in browser storage. The Firefox extension also keeps the last four characters for display. Both check the active account before submitting a video title, URL, date and duration to Dreaming. Session tokens stay on the Dreaming origin.
-
-The logger keeps local daily receipts to avoid duplicates. Pending requests may include video details until resolved or cleaned up. Keep browser backups, network captures and local configuration out of Git.
-
-## Tests
-
-Run with Node.js 20 or newer. The tests use synthetic data and make no live requests.
-
-```sh
-node tests/tracker.cjs
-node tests/logger.cjs
-```
+<p align="center">
+  <img src="docs/screenshots/series.png" width="388" alt="Beginner series badge showing six of ten series complete and the shortest series to finish">
+  <img src="docs/screenshots/teachers.png" width="388" alt="Fluent in People showing teachers near one hour and those already over it">
+</p>
+<p align="center">
+  <img src="docs/screenshots/roster.png" width="388" alt="Teacher search results filtered to teachers with at least one hour watched">
+  <img src="docs/screenshots/youtube.png" width="388" alt="YouTube logging menu with exact length, current position, and custom time options">
+</p>
