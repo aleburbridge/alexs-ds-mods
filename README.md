@@ -45,13 +45,31 @@ This [temporary add-on](https://extensionworkshop.com/documentation/develop/temp
 
 ## Screenshots
 
-The controls below use sample watch history and video details.
+### Badges page
+
+<table>
+  <tr>
+    <th>Before</th>
+    <th>After</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/screenshots/badges-before.png" width="414" alt="Original badges page showing series, countries, teachers, and challenges"></td>
+    <td valign="top"><img src="docs/screenshots/badges-after.png" width="333" alt="Badges page with progress bars, counts, completion marks, and challenge goals"></td>
+  </tr>
+</table>
+
+### Beginner series
 
 <p align="center">
   <img src="docs/screenshots/series.png" width="388" alt="Beginner series badge showing six of ten series complete and the shortest series to finish">
-  <img src="docs/screenshots/teachers.png" width="388" alt="Fluent in People showing teachers near one hour and those already over it">
 </p>
+
+### Theater mode
+
+![Dreaming Spanish video in the wider player with the Exit theater button below](docs/screenshots/theater-mode.png)
+
+### YouTube logging
+
 <p align="center">
-  <img src="docs/screenshots/roster.png" width="388" alt="Teacher search results filtered to teachers with at least one hour watched">
-  <img src="docs/screenshots/youtube.png" width="388" alt="YouTube logging menu with exact length, current position, and custom time options">
+  <img src="docs/screenshots/youtube.svg" width="749" alt="Log to Dreaming Spanish button and duration menu outlined in yellow below a YouTube video">
 </p>
