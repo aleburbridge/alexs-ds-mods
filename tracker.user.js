@@ -1,0 +1,764 @@
+// ==UserScript==
+// @name         Dreaming Spanish Achievement Progress
+// @namespace    local.dreaming.spanish
+// @version      1.7.1.4
+// @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js
+// @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js
+// @description  Add theater mode, compact progress times and achievement details.
+// @match        https://app.dreaming.com/*
+// @run-at       document-idle
+// @inject-into  content
+// @noframes
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  "use strict";
+  const origin = "https://app.dreaming.com";
+  if (location.origin !== origin || window.top !== window) return;
+  const badge = 'a.ds-profile-achievements-group-card__item';
+  const popup = '.ds-profile-achievement-modal__content';
+  const levels = {superbeginner: 5, beginner: 10, intermediate: 10, advanced: 10};
+  const hour = 3600;
+  const sum = (map, key, seconds) => map.set(key, (map.get(key) || 0) + seconds);
+  const countryKey = name => name.toUpperCase().replaceAll(" ", "_");
+
+  function summarize(catalog, history, metadata) {
+    // A response to an incremental sync cannot establish a total.
+    if (!catalog?.videos?.length || !Array.isArray(history?.watchedVideos) ||
+        history.full === false) throw new Error("Incomplete watch history");
+    const records = new Map(history.watchedVideos.map(r => [r.videoId, r]));
+    const countries = new Map(), teachers = new Map(), groups = new Map();
+    const guides = new Map((catalog.guides || []).map(g => [g.name, g.country]));
+    const info = new Map((metadata?.series || []).map(s => [s._id, s]));
+    const seen = new Set(), now = Date.now();
+    for (const v of catalog.videos) {
+      if (!v._id || seen.has(v._id) || (v.language && v.language !== "es") ||
+          Date.parse(v.publishedAt) > now) continue;
+      seen.add(v._id);
+      const record = records.get(v._id);
+      const watched = record?.watched === true;
+      const duration = Math.max(0, v.duration - (v.endCutout || 0));
+      const seconds = Math.max(0, Math.min(duration, watched ? duration : Number(record?.watchPosition) || 0));
+      const names = new Set(v.guides || []);
+      for (const name of names) sum(teachers, name, seconds || 0);
+      if (seconds > 0) {
+        const represented = new Set();
+        for (const name of names) {
+          if (guides.get(name)) represented.add(countryKey(guides.get(name)));
+        }
+        for (const country of represented) sum(countries, country, seconds);
+      }
+      const id = v.seriesId;
+      if (!id) continue;
+      if (!groups.has(id)) groups.set(id, {
+        id, levels: new Set(), guides: new Map(), episodes: 0, done: 0, started: false, remaining: 0
+      });
+      const group = groups.get(id);
+      group.levels.add(v.level);
+      for (const name of names) {
+        if (typeof name === "string" && name.trim()) sum(group.guides, name.trim(), 1);
+      }
+      group.episodes++;
+      if (watched || seconds > 0) group.started = true;
+      if (watched) group.done++;
+      else {
+        // A missing runtime must never make a series look quicker to finish.
+        group.remaining += Number.isFinite(duration) && duration > 0
+          ? duration - seconds : Infinity;
+      }
+    }
+    const series = [];
+    for (const group of groups.values()) {
+      const meta = info.get(group.id);
+      if (meta && (meta.publishedAt === null || Date.parse(meta.publishedAt) > now)) continue;
+      const level = meta?.level || (group.levels.size === 1 && [...group.levels][0]);
+      if (!Object.hasOwn(levels, level)) continue;
+      const total = Math.max(group.episodes, Number(meta?.numberOfEpisodes) || 0);
+      // List regular hosts first, including guides from episodes not yet watched.
+      const names = [...group.guides].sort(([a, x], [b, y]) => y - x || a.localeCompare(b, "es"))
+        .map(([name]) => name);
+      series.push({level, id: group.id, title: meta?.title, done: group.done,
+        guides: names, started: group.started, remaining: group.remaining,
+        total, available: group.episodes, complete: group.done === total});
+    }
+    return {teachers, countries, series, hasGuides: guides.size > 0,
+      hasMetadata: info.size > 0};
+  }
+
+  function suggestions(series) {
+    const available = series.filter(s => s.title && !s.complete && s.total === s.available);
+    return available.sort((a,b) => a.remaining - b.remaining || Number(b.started) - Number(a.started) ||
+      (a.total - a.done) - (b.total - b.done) || a.title.localeCompare(b.title, "es"));
+  }
+
+  function timeLeft(seconds) {
+    if (!Number.isFinite(seconds)) return "Time unknown";
+    if (seconds === 0) return "Check watch status";
+    // Rank by seconds, then round up for a compact display.
+    return durationLabel(seconds < 60 ? Math.ceil(seconds) : Math.ceil(seconds / 60) * 60) + " left";
+  }
+
+  function describe(a, stats, earnedTeachers) {
+    const earned = !!a.achievedAt;
+    function goal(value, target, unit, note, extra = {}) {
+      const count = earned ? target : value;
+      const reached = count >= target;
+      const text = unit === "hours" && !earned
+        ? "≈" + Math.floor(count * 60) + " / " + target * 60 + " min"
+        : (extra.estimate && !earned ? "≈" : "") + count + " / " + target +
+          (unit === "hours" ? " h" : "");
+      const status = earned ? "Unlocked" : reached ? "Dreaming still shows this as locked" :
+        (target - count) + " more " + (target - count === 1 && unit !== "series" ? unit.replace(/s$/, "") : unit);
+      return {earned, text, ratio: Math.min(1, count / target), note, status, unit, ...extra};
+    }
+    const level = a.type.replace(/^SERIES_/, "").toLowerCase();
+    if (a.type.startsWith("SERIES_") && Object.hasOwn(levels, level)) {
+      const target = Number(a.options?.amount) ||
+        Number(a.description?.match(/entirety of (\d+)/i)?.[1]) || levels[level];
+      if (stats || earned) {
+        const list = stats?.series.filter(s => s.level === level) || [];
+        const count = list.filter(s => s.complete).length;
+        const note = earned ? "Dreaming awarded this badge." :
+          stats.hasMetadata ? "Counts series with every episode marked watched." :
+            "Estimate from published episodes. Series details are unavailable.";
+        const caption = a.caption || level[0].toUpperCase() + level.slice(1);
+        const instruction = "Finish " + target + " " + caption + " series to unlock this badge.";
+        return goal(count, target, "series", note, {list, estimate: !stats?.hasMetadata, instruction});
+      }
+    }
+    if (a.type === "GUIDES_ENCOUNTERED" && a.options?.amount && (stats || earned)) {
+      const teachers = [...(stats?.teachers || [])].map(([name, seconds]) => {
+        const watched = Math.floor(seconds);
+        return {name, watched, left: Math.max(0, hour - watched),
+          group: watched >= hour ? "done" : watched ? "started" : "new"};
+      });
+      const order = {started:0, done:1, new:2};
+      teachers.sort((a,b) => order[a.group] - order[b.group] ||
+        b.watched - a.watched || a.name.localeCompare(b.name, "es"));
+      const watchedTeachers = teachers.filter(t => t.group === "done");
+      const count = Math.max(earnedTeachers, watchedTeachers.length);
+      if (a.slug === "fluent-in-people") {
+        // Teachers are already sorted by descending watch time, with newcomers last.
+        const closest = teachers.filter(t => t.left > 0);
+        return goal(count, a.options.amount, "teachers", earned ? "Estimated watch time with each teacher." :
+          "Estimated from playback positions and completed videos. Replays and shared lessons may affect the total.",
+          {estimate: true, closest, watchedTeachers});
+      }
+      const note = teachers.length
+        ? "Times are estimates. Shared videos count for each teacher. Replays may be missing."
+        : "Teacher times are unavailable. Reload the profile to try again.";
+      const instruction = "Watch at least one hour with each of " + a.options.amount + " teachers.";
+      return goal(count, a.options.amount, "teachers", note, {estimate:true, teachers, instruction});
+    }
+    if (a.type.startsWith("COUNTRY_") && (earned || stats?.hasGuides)) {
+      const seconds = stats?.countries.get(a.type.slice(8)) || 0;
+      const result = goal(seconds / 3600, 3, "hours", earned ? "Three hours of input reached." :
+        "Estimated from playback positions and completed videos. Replays may be missing.");
+      if (!earned && seconds < 10800) result.status = Math.ceil((10800 - seconds) / 60) + " min left";
+      return result;
+    }
+    if (earned) return {text: "Complete", earned, note: "Unlocked on Dreaming."};
+    if (a.type === "CHALLENGE_HOW_TO_LEARN") {
+      const series = stats?.series.find(s => /^how to learn a language$/i.test(s.title));
+      if (series) return goal(series.done, series.total, "episodes", "Episodes marked watched.");
+    }
+    if (a.type === "CHALLENGE_BACKGROUND" || a.type === "CHALLENGE_OFFLINE_USAGE") {
+      return {text: a.type === "CHALLENGE_BACKGROUND" ? "Goal 3 h" : "Goal 5 videos",
+        note: "Dreaming doesn’t share partial mobile activity on the web."};
+    }
+    if (/^(SERIES_|COUNTRY_|GUIDES_|CHALLENGE_HOW_TO_LEARN)/.test(a.type))
+      return {text: "Unavailable", note: "Full progress data is unavailable. Reload the profile to try again."};
+    return {text: "Locked", note: "Dreaming reports unlock status only."};
+  }
+
+  function durationLabel(seconds) {
+    const h = Math.floor(seconds / hour), m = Math.floor(seconds % hour / 60), s = seconds % 60;
+    return [h && h + "h", m && m + "m", s && s + "s"].filter(Boolean).join(" ") || "0m";
+  }
+
+  // Use the same Spanish-only totals as Dreaming's Overall progression card.
+  function inputTime(user) {
+    const platform = user?.cumulativeWatchTimes?.es;
+    const outside = user?.externalTimeSummary?.es?.timeSeconds;
+    if (platform == null && outside == null) return null;
+    const seconds = (platform ?? 0) + (outside ?? 0);
+    if (!Number.isFinite(seconds) || seconds < 0) return null;
+    return compactTime(Math.floor(seconds / 60));
+  }
+
+  function compactTime(minutes) {
+    return Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+  }
+
+  // Preserve the date, streak styling, goal state and original screen reader label.
+  function formatCalendar() {
+    const calendar = document.querySelector('[data-testid="your-activity-calendar"]');
+    if (!calendar) return;
+    for (const label of calendar.querySelectorAll('[role="gridcell"] span > span')) {
+      const minutes = /^(\d+)m$/.exec(label.textContent);
+      if (!minutes) continue;
+      // React may keep the number and "m" in separate text nodes across months.
+      const node = label.firstChild;
+      if (node?.nodeType !== Node.TEXT_NODE) continue;
+      const text = compactTime(Number(minutes[1]));
+      node.data = node.nextSibling?.textContent === "m" ? text.slice(0, -1) : text;
+      label.classList.add("dsp-day-time");
+    }
+  }
+
+  const css = `
+    [data-testid="your-activity-calendar"] {container-type:inline-size}
+    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"]:has(.dsp-day-time) {
+      width:min(54px, 100%);
+    }
+    [data-testid="your-activity-calendar"] span:has(> .dsp-day-time) {
+      width:100%; padding-inline:0;
+    }
+    [data-testid="your-activity-calendar"] .dsp-day-time {
+      font-size:clamp(8px, 2.75cqw, 11px); line-height:12px; white-space:nowrap;
+      font-variant-numeric:tabular-nums;
+    }
+    .ds-overall-progression-card__info:has(.dsp-total) {flex-wrap:wrap;gap:4px 12px}
+    .ds-overall-progression-card__info .dsp-total {font-weight:600}
+    .dsp-meter,.dsp-detail,.dsp-error {
+      color:var(--color-font,#272d37); font:500 12px/1.4 "Readex Pro",sans-serif;
+      font-variant-numeric:tabular-nums; text-align:center;
+    }
+    .dsp-meter {display:flex;flex-direction:column;align-items:center;gap:6px;
+      margin-top:8px;white-space:nowrap;font-size:13px}
+    .dsp-meter.dsp-action {font-size:11px;color:var(--color-contrast-80,#66737f)}
+    .dsp-track {display:block;width:76px;height:5px;border-radius:10px;
+      background:var(--color-contrast-20,#eef2f6);overflow:hidden}
+    .dsp-track>span {display:block;height:100%;border-radius:inherit;background:var(--color-primary,#ff9301)}
+    .dsp-done .dsp-track>span {background:var(--color-success,#00c374)}
+    .dsp-check {color:#00875a;font-weight:700;margin-right:4px}
+    [data-theme=dark] .dsp-check {color:#46df9e}
+    .ds-profile-achievement-modal__content:has(.dsp-detail) {gap:16px}
+    .ds-profile-achievement-modal__description:has(+ .dsp-detail .dsp-instruction) {display:none}
+    .dsp-instruction {text-align:center;font-size:14px;font-weight:400;margin-bottom:8px}
+    .ds-profile-achievement-modal__content:has(.dsp-detail) .ds-profile-achievement-modal__icon {
+      width:clamp(82px,17vh,156px);height:auto}
+    .dsp-detail {width:100%;max-width:340px;display:grid;gap:8px;text-align:left;min-width:0}
+    .dsp-detail .dsp-track {width:100%;height:7px}
+    .dsp-head,.dsp-row {display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .dsp-head {font-size:13px}
+    .dsp-head strong {font-size:16px;white-space:nowrap}
+    .dsp-note,.dsp-row>span:last-child {color:var(--color-contrast-80,#66737f);font-weight:400}
+    .dsp-row>span:last-child {white-space:nowrap}
+    .dsp-row {padding:6px 0;color:inherit}
+    .dsp-row>span:first-child {min-width:0;overflow-wrap:anywhere}
+    .dsp-group {border-top:1px solid var(--color-contrast-20,#eef2f6);padding-top:9px}
+    .dsp-group summary {cursor:pointer;font-weight:600}
+    .dsp-list {max-height:115px;overflow:auto;margin-top:4px}
+    .dsp-list:has(.dsp-time) {max-height:190px}
+    .dsp-list.dsp-expanded {max-height:clamp(196px,34vh,340px);overscroll-behavior:contain;
+      scrollbar-width:thin;padding-right:6px}
+    .dsp-group .dsp-more {display:flex;align-items:center;justify-content:center;gap:9px;
+      width:100%;margin:6px 0 2px;padding:8px;border-radius:8px;border:0;
+      background:var(--color-contrast-20,#eef2f6);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+    .dsp-more::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+      transform:translateY(-2px) rotate(45deg)}
+    .dsp-more[aria-expanded=true]::after {transform:translateY(2px) rotate(225deg)}
+    .dsp-group .dsp-more:hover {background:var(--color-contrast-40,#d5dde5)}
+    .dsp-group .dsp-more:focus-visible {outline:2px solid var(--color-primary,#ff9301)}
+    .ds-profile-achievement-modal__content:has(.dsp-more) .ds-profile-achievement-modal__icon {
+      width:clamp(60px,12vh,110px)}
+    .dsp-row .dsp-episodes {display:block;color:var(--color-contrast-80,#66737f);
+      font-size:11px;font-weight:400;margin-top:2px}
+    .dsp-row .dsp-title {text-decoration:underline;text-underline-offset:3px}
+    .dsp-row .dsp-guides {color:var(--color-contrast-80,#66737f);font-weight:400}
+    .dsp-row>span.dsp-time:last-child {color:var(--color-font,#272d37);font-weight:600}
+    .ds-profile-achievement-modal__content:has(.dsp-roster) {gap:12px}
+    .ds-profile-achievement-modal__content:has(.dsp-roster) .ds-profile-achievement-modal__icon {
+      width:clamp(52px,10vh,88px)}
+    .dsp-detail:has(.dsp-roster) {grid-template-columns:minmax(0,1fr)}
+    .dsp-roster {min-width:0}
+    .dsp-tools {display:flex;gap:6px;margin-bottom:6px}
+    .dsp-tools input,.dsp-tools select {min-width:0;font:inherit;color:inherit;
+      background:var(--color-background,#fff);border:1px solid var(--color-contrast-40,#d5dde5);
+      border-radius:8px;padding:7px 8px}
+    .dsp-tools input {flex:1;width:0}
+    .dsp-tools select {max-width:50%;cursor:pointer}
+    .dsp-scroll {max-height:clamp(150px,32vh,300px);overflow:auto;overscroll-behavior:contain;
+      scrollbar-width:thin}
+    .dsp-scroll table {width:100%;border-collapse:separate;border-spacing:0;
+      font:inherit;color:inherit;text-align:right}
+    .dsp-scroll th,.dsp-scroll td {padding:9px 4px;text-align:right;vertical-align:middle;
+      font-weight:400;border-bottom:1px solid var(--color-contrast-20,#eef2f6)}
+    .dsp-scroll th:first-child {text-align:left;overflow-wrap:anywhere;padding-left:0;font-weight:500}
+    .dsp-scroll td {white-space:nowrap}
+    .dsp-scroll thead th {position:sticky;top:0;z-index:1;color:var(--color-contrast-80,#66737f);
+      background:var(--color-background,#fff);white-space:nowrap;font-weight:500}
+    .dsp-scroll th:last-child,.dsp-scroll td:last-child {padding-right:2px}
+    .dsp-scroll .dsp-track {width:100%;height:4px;margin-top:5px}
+    .dsp-scroll .dsp-track>span {background:var(--color-primary,#ff9301)}
+    .dsp-scroll .dsp-done .dsp-track>span {background:var(--color-success,#00c374)}
+    .dsp-scroll .dsp-done td:last-child {color:#00754e;font-weight:600}
+    [data-theme=dark] .dsp-scroll .dsp-done td:last-child {color:#46df9e}
+    .dsp-scroll tr[hidden] {display:none}
+    .dsp-empty {text-align:center;padding:16px 0}
+    .dsp-tools :focus-visible,.dsp-scroll:focus-visible {outline:2px solid var(--color-primary,#ff9301);
+      outline-offset:-2px}
+    .dsp-error {margin:0 12px 12px}
+    .dsp-error button {font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+    @media(max-width:575.98px){${badge}:has(.dsp-meter){min-width:84px}}
+  `;
+  function make(tag, cls, text) {
+    const el = document.createElement(tag);
+    el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+  function bar(p) {
+    const track = make("span", "dsp-track");
+    const fill = make("span", "");
+    fill.style.width = (100 * p.ratio) + "%";
+    track.append(fill);
+    track.setAttribute("aria-hidden", "true");
+    return track;
+  }
+  function meter(p) {
+    const el = make("span", "dsp-meter" + (p.earned ? " dsp-done" : ""));
+    const label = make("span", "", p.text);
+    if (p.earned) label.prepend(make("span", "dsp-check", "✓"));
+    el.append(label);
+    if (p.ratio != null) el.append(bar(p));
+    else el.classList.add("dsp-action");
+    return el;
+  }
+  function rows(parent, title, items, expanded, previewCount = items.length, listId = "") {
+    if (!items.length) return;
+    const group = make("details", "dsp-group");
+    group.open = expanded;
+    const list = make("div", "dsp-list");
+    function addRow({name, guides, value, id, time}) {
+      const row = make(id ? "a" : "div", "dsp-row");
+      if (id) row.href = origin + "/spanish/series?id=" + encodeURIComponent(id);
+      const label = make("span", "");
+      label.append(make("span", id ? "dsp-title" : "", name));
+      if (guides?.length) label.append(" · ", make("span", "dsp-guides", guides.join(", ")));
+      if (time) label.append(make("span", "dsp-episodes", value));
+      row.append(label, make("span", time ? "dsp-time" : "", time || value));
+      list.append(row);
+    }
+    items.slice(0, previewCount).forEach(addRow);
+    group.append(make("summary", "", title), list);
+    if (items.length > previewCount) {
+      list.id = listId;
+      const toggle = make("button", "dsp-more", "Show more");
+      toggle.type = "button";
+      toggle.setAttribute("aria-controls", list.id);
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.addEventListener("click", event => {
+        const showAll = list.classList.toggle("dsp-expanded");
+        if (showAll) {
+          items.slice(previewCount).forEach(addRow);
+          if (!items[0].id) {
+            list.tabIndex = 0;
+            list.setAttribute("role", "region");
+            list.setAttribute("aria-label", title);
+          }
+        } else {
+          while (list.childElementCount > previewCount) list.lastElementChild.remove();
+          list.removeAttribute("tabindex");
+          list.removeAttribute("role");
+          list.removeAttribute("aria-label");
+          list.scrollTop = 0;
+        }
+        toggle.textContent = showAll ? "Show less" : "Show more";
+        toggle.setAttribute("aria-expanded", String(showAll));
+        if (showAll && event.detail === 0) (items[0].id ? list.children[previewCount] : list).focus();
+      });
+      group.append(toggle);
+    }
+    parent.append(group);
+  }
+  function teacherRoster(teachers) {
+    const roster = make("div", "dsp-roster");
+    const tools = make("div", "dsp-tools");
+    const search = make("input", "");
+    search.type = "search";
+    search.placeholder = "Find a teacher";
+    search.setAttribute("aria-label", "Find a teacher");
+    const filter = make("select", "");
+    filter.setAttribute("aria-label", "Filter by time watched");
+    for (const [key, title] of [["all","All"], ["started","In progress"],
+      ["done","Reached 1h"], ["new","Not started"]]) {
+      const count = teachers.filter(t => key === "all" || t.group === key).length;
+      const option = make("option", "", title + " (" + count + ")");
+      option.value = key;
+      filter.append(option);
+    }
+    tools.append(search, filter);
+    const scroll = make("div", "dsp-scroll");
+    scroll.tabIndex = 0;
+    scroll.setAttribute("role", "region");
+    scroll.setAttribute("aria-label", "Estimated time per teacher");
+    const table = make("table", "");
+    const header = table.createTHead().insertRow();
+    for (const title of ["Teacher", "Watched", "Left to 1h"]) {
+      const cell = make("th", "", title);
+      cell.scope = "col";
+      header.append(cell);
+    }
+    const body = table.createTBody();
+    const normalize = value => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+    const entries = teachers.map(t => {
+      const row = body.insertRow();
+      if (!t.left) row.className = "dsp-done";
+      const name = make("th", "", t.name);
+      name.scope = "row";
+      name.append(bar({ratio:Math.min(1, t.watched / hour)}));
+      row.append(name, make("td", "", durationLabel(t.watched)),
+        make("td", "", t.left ? durationLabel(t.left) : "✓ Done"));
+      return {row, name:normalize(t.name), group:t.group};
+    });
+    const empty = make("div", "dsp-empty", "No matching teachers");
+    empty.hidden = true;
+    empty.setAttribute("role", "status");
+    function applyFilter() {
+      const query = normalize(search.value.trim());
+      let visible = 0;
+      for (const {row, name, group} of entries) {
+        row.hidden = !name.includes(query) || (filter.value !== "all" && filter.value !== group);
+        if (!row.hidden) visible++;
+      }
+      empty.hidden = visible > 0;
+      scroll.scrollTop = 0;
+    }
+    search.addEventListener("input", applyFilter);
+    filter.addEventListener("change", applyFilter);
+    scroll.append(table, empty);
+    roster.append(tools, scroll);
+    return roster;
+  }
+  function detail(p) {
+    const box = make("section", "dsp-detail" + (p.earned ? " dsp-done" : ""));
+    box.setAttribute("aria-label", "Achievement progress");
+    if (!p.earned && p.instruction) box.append(make("div", "dsp-instruction", p.instruction));
+    if (p.ratio != null) {
+      const head = make("div", "dsp-head");
+      head.append(make("strong", "", p.text), make("span", "", p.status));
+      box.append(head, bar(p));
+    }
+    if (p.teachers?.length) box.append(teacherRoster(p.teachers));
+    box.append(make("div", "dsp-note", p.note));
+    if (p.closest?.length) {
+      rows(box, "Closest to one hour", p.closest.map(t =>
+        ({name:t.name, value:Math.ceil(t.left / 60) + " min left"})), !p.earned, 3, "dsp-teacher-suggestions");
+    }
+    if (p.watchedTeachers?.length) {
+      rows(box, "Already watched (" + p.watchedTeachers.length + ")", p.watchedTeachers.map(t =>
+        ({name:t.name, value:durationLabel(Math.floor(t.watched / 60) * 60)})), p.earned);
+    }
+    if (p.list) {
+      const named = p.list.filter(s => s.title);
+      const format = s => ({name:s.title, id:s.id, guides:s.guides,
+        value:(s.started ? "" : "Not started · ") + s.done + " / " + s.total + " ep."});
+      if (!p.earned) {
+        const next = suggestions(named);
+        rows(box, "Closest to finishing (" + next.length + ")",
+          next.map(s => ({...format(s), time:timeLeft(s.remaining)})), true, 3, "dsp-series-suggestions");
+      }
+      const done = named.filter(s => s.complete).sort((a,b) => a.title.localeCompare(b.title));
+      rows(box, "Completed series (" + done.length + ")", done.map(format), p.earned);
+    }
+    return box;
+  }
+
+  let current, queued = false;
+  function clear() {
+    current?.controller.abort();
+    if (current?.total) {
+      const {total, label, original, observer} = current;
+      observer.disconnect();
+      if (total.textContent === label) total.textContent = original;
+      total.classList.remove("dsp-total");
+    }
+    current = null;
+    for (const el of document.querySelectorAll(".dsp-meter,.dsp-detail,.dsp-error")) {
+      const link = el.closest(badge);
+      if (link?.getAttribute("aria-describedby") === el.id) link.removeAttribute("aria-describedby");
+      el.remove();
+    }
+  }
+  function render() {
+    const {items, error, partial} = current;
+    const card = document.querySelector(".ds-profile-achievements-group-card");
+    if ((error || partial) && card && !card.querySelector(".dsp-error")) {
+      const msg = make("div", "dsp-error", error ? "Couldn’t load achievement progress. " :
+        "Couldn’t load full watch history. ");
+      const retry = make("button", "", "Retry");
+      retry.type = "button";
+      retry.addEventListener("click", () => { clear(); schedule(); });
+      msg.append(retry);
+      card.append(msg);
+    }
+    if (!items) return;
+    for (const link of document.querySelectorAll(badge)) {
+      const slug = link.pathname.split("/").filter(Boolean).pop();
+      const p = items.get(slug);
+      const old = link.querySelector(".dsp-meter");
+      if (old?.dataset.slug === slug) continue;
+      old?.remove();
+      if (!p) continue;
+      const el = meter(p);
+      el.dataset.slug = slug;
+      el.id = "dsp-" + slug;
+      if (!link.hasAttribute("aria-describedby")) link.setAttribute("aria-describedby", el.id);
+      link.append(el);
+    }
+    const modal = document.querySelector(popup);
+    if (!modal) return;
+    const slug = location.pathname.split("/").filter(Boolean).pop();
+    const p = items.get(slug);
+    const old = modal.querySelector(".dsp-detail");
+    if (old?.dataset.slug === slug) return;
+    old?.remove();
+    const desc = modal.querySelector(".ds-profile-achievement-modal__description");
+    if (p && desc && (p.ratio != null || !p.earned)) {
+      const el = detail(p);
+      el.dataset.slug = slug;
+      desc.after(el);
+    }
+  }
+  async function load(state, token) {
+    const {controller, id} = state;
+    async function read(path, auth = true) {
+      const response = await fetch(origin + path, {
+        headers: auth ? {Authorization:"Bearer " + token} : {},
+        cache: auth ? "no-store" : "default", redirect:"error",
+        signal:AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
+      });
+      if (!response.ok) throw new Error("Dreaming data unavailable");
+      return response.json();
+    }
+    try {
+      const {user} = await read("/api/user?timezone=" + (-new Date().getTimezoneOffset()/60));
+      if (state.total) {
+        const label = inputTime(user);
+        if (label && state === current && token === localStorage.getItem("token") &&
+            state.total.isConnected && state.total.textContent === state.original) {
+          state.label = label;
+          state.total.textContent = label;
+          state.total.classList.add("dsp-total");
+        }
+        return;
+      }
+      if (!user?.userId || (id !== "me" && id !== user.userId &&
+          id.toLowerCase() !== user.username?.toLowerCase())) return;
+      const query = new URLSearchParams({id:id === "me" ? user.userId : id, language:"es"});
+      const profile = await read("/api/userProfile?" + query);
+      if (user.userId !== profile.userId || !Array.isArray(profile.achievements)) return;
+      let stats;
+      try {
+        // Omitting "since" requests the full library, including older completions.
+        const data = await Promise.all([
+          read("/videos/prod/es.json", false),
+          read("/api/watchedVideo?language=es"),
+          read("/api/series?language=es&includeUnpublished=true").catch(() => null)
+        ]);
+        stats = summarize(...data);
+      } catch {
+        state.partial = true;
+      }
+      const earnedTeachers = Math.max(0, ...profile.achievements
+        .filter(a => a.type === "GUIDES_ENCOUNTERED" && a.achievedAt)
+        .map(a => Number(a.options?.amount) || 0));
+      state.items = new Map(profile.achievements.filter(a => a.slug && a.type)
+        .map(a => [a.slug, describe(a, stats, earnedTeachers)]));
+    } catch {
+      state.error = true;
+    } finally {
+      if (state === current) {
+        if (token !== localStorage.getItem("token")) clear();
+        schedule();
+      }
+    }
+  }
+  function update() {
+    queued = false;
+    const progress = /^\/spanish\/progress\/?$/.test(location.pathname);
+    if (progress) formatCalendar();
+    const total = progress &&
+      document.querySelector('[data-testid="total-input-time"]');
+    if (current?.total && (total !== current.total ||
+        total.textContent !== (current.label ?? current.original))) clear();
+    if (total) {
+      if (current && !current.total) clear();
+      if (!current) {
+        const token = localStorage.getItem("token");
+        if (!token) return;
+        const observer = new MutationObserver(schedule);
+        observer.observe(total, {characterData:true, subtree:true, childList:true});
+        const activity = document.querySelector('[data-testid="your-activity-card"]');
+        if (activity) observer.observe(activity, {characterData:true, subtree:true});
+        current = {total, original:total.textContent, observer,
+          controller:new AbortController(), time:Date.now()};
+        load(current, token);
+      }
+      return;
+    }
+    const match = /^\/spanish\/user\/([^/]+)(?:\/achievements(?:\/[^/]+)*)?\/?$/.exec(location.pathname);
+    let id;
+    try { id = match && decodeURIComponent(match[1]).replace(/^@/, ""); } catch { return; }
+    if (current && (current.id !== id || !document.querySelector(badge))) clear();
+    if (!id || !document.querySelector(badge)) return;
+    if (!current) {
+      const token = localStorage.getItem("token");
+      if (!token) return;
+      current = {id, controller:new AbortController(), time:Date.now()};
+      load(current, token);
+    }
+    render();
+  }
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(update);
+  }
+  if (document.getElementById("dsp-tracker-style")) return;
+  const style = make("style", "", css);
+  style.id = "dsp-tracker-style";
+  document.head.append(style);
+  new MutationObserver(schedule).observe(document.body, {childList:true, subtree:true});
+  window.addEventListener("popstate", schedule);
+  window.addEventListener("storage", event => {
+    if (event.key === "token" || event.key === null) { clear(); schedule(); }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && current && Date.now() - current.time > (current.total ? 5000 : 60000)) {
+      clear();
+      schedule();
+    }
+  });
+  schedule();
+})();
+
+(() => {
+  "use strict";
+  if (window.top !== window || location.origin !== "https://app.dreaming.com" ||
+      document.getElementById("dsp-theater-style")) return;
+
+  const key = "dsp-theater";
+  const desktop = matchMedia("(min-width: 768px)");
+  const style = document.createElement("style");
+  style.id = "dsp-theater-style";
+  style.textContent = `
+    .dsp-theater-button {
+      display:inline-flex; align-items:center; justify-content:center; gap:8px;
+      margin-right:0; min-height:40px; padding:0 14px; border:0; border-radius:10px;
+      background:var(--color-contrast-10, #8882); color:var(--color-contrast-100, inherit);
+      cursor:pointer; font:500 14px/1.25 "Readex Pro", sans-serif; white-space:nowrap;
+    }
+    .dsp-theater-button:hover {background:var(--color-contrast-20, #8884)}
+    .dsp-theater-button:focus-visible {outline:2px solid var(--color-focus, #ff9301); outline-offset:2px}
+    .dsp-theater-button::before {
+      content:""; width:20px; height:12px; box-sizing:border-box;
+      border:2px solid currentColor; border-radius:2px;
+    }
+    .dsp-theater-button[aria-pressed=true]::before {box-shadow:inset 0 -3px currentColor}
+    .ds-video-section__header > .dsp-theater-button {margin-bottom:12px}
+    .ds-video-section__actions:has(.dsp-theater-button) {flex-wrap:wrap}
+
+    /* Leave the media node and its fullscreen target in Dreaming's own player. */
+    @media (min-width:768px) {
+      body:has(.ds-watch-page.dsp-wide) [class*="_sidebarArea_"] {display:none}
+      body:has(.ds-watch-page.dsp-wide) [class*="_topNavbarArea_"] {left:0}
+      body:has(.ds-watch-page.dsp-wide) [class*="_contentArea_"] {padding-left:0}
+      .ds-watch-page.dsp-wide {
+        width:100%; max-width:none; padding:0 0 24px; max-height:none; overflow:visible;
+      }
+      .dsp-wide .ds-watch-page__sections {max-height:none; overflow:visible}
+      .dsp-wide .ds-video-section__embed {background:black}
+      .dsp-wide .ds-video-section__player:not(:fullscreen) {
+        margin-inline:auto;
+        max-width:calc((100dvh - var(--app-header-height, 56px) - 76px) * 16 / 9);
+      }
+      .dsp-wide .ds-video-section__player[style*="2 / 1"]:not(:fullscreen) {
+        max-width:calc((100dvh - var(--app-header-height, 56px) - 76px) * 2);
+      }
+      .dsp-wide .ds-video-section__player:fullscreen {width:100%; height:100%}
+    }
+    @media (min-width:768px) and (max-width:991.98px) {
+      .ds-watch-page.dsp-wide {
+        --app-header-height:calc(var(--app-header-height-mobile, 56px) + var(--bottom-navbar-height-mobile, 64px));
+      }
+    }
+    @media (min-width:1200px) {
+      .dsp-wide .ds-watch-page__sections {
+        display:grid; grid-template-columns:minmax(0, 1fr) auto;
+        grid-template-rows:auto auto 1fr; gap:16px 24px; align-content:start;
+      }
+      .dsp-wide .ds-video-section, .dsp-wide .ds-video-section__card-video,
+      .dsp-wide .ds-video-section__card-video-content {display:contents}
+      .dsp-wide .ds-video-section__embed {grid-column:1 / -1; grid-row:1}
+      .dsp-wide .ds-video-section__information,
+      .dsp-wide .ds-video-section__card-comments {grid-column:1; align-self:start; min-width:0}
+      .dsp-wide .ds-video-section__information {padding-top:0}
+      .dsp-wide .ds-playlist-section {
+        grid-column:2; grid-row:2 / 4; width:340px; min-height:480px; margin-right:24px;
+      }
+    }
+  `;
+  document.head.append(style);
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "dsp-theater-button";
+  button.setAttribute("aria-label", "Theater mode");
+  button.setAttribute("aria-keyshortcuts", "t");
+  let enabled = false;
+  try { enabled = localStorage.getItem(key) === "1"; } catch { /* Session only. */ }
+
+  let page;
+  function refresh() {
+    const watch = desktop.matches && /^\/spanish\/watch\/?$/.test(location.pathname);
+    const player = watch && document.querySelector(".ds-watch-page .ds-video-section__player");
+    const next = player && player.closest(".ds-watch-page");
+    const header = next && next.querySelector(".ds-video-section__header");
+    if (page && (page !== next || !header)) page.classList.remove("dsp-wide");
+    if (!header) {
+      if (button.parentNode) button.remove();
+      page = null;
+      return;
+    }
+    page = next;
+    const host = header.querySelector(".ds-video-section__actions") || header;
+    if (button.parentNode !== host) host.prepend(button);
+    page.classList.toggle("dsp-wide", enabled);
+    if (button.getAttribute("aria-pressed") !== String(enabled)) {
+      button.setAttribute("aria-pressed", String(enabled));
+      button.textContent = enabled ? "Exit theater" : "Theater mode";
+      button.title = button.textContent + " (T)";
+    }
+  }
+
+  function toggle() {
+    if (!page?.isConnected || document.fullscreenElement) return;
+    enabled = !enabled;
+    try { localStorage.setItem(key, enabled ? "1" : "0"); } catch { /* Session only. */ }
+    refresh();
+    window.scrollTo({top:0, behavior:"instant"});
+  }
+
+  button.addEventListener("click", toggle);
+  document.addEventListener("keydown", event => {
+    if (!button.isConnected || event.defaultPrevented || event.repeat || event.isComposing ||
+        event.ctrlKey || event.metaKey || event.altKey || event.key.toLowerCase() !== "t" ||
+        event.target.isContentEditable || event.target.closest?.("input, textarea, select, [role=textbox]") ||
+        document.querySelector('dialog[open], [aria-modal="true"]')) return;
+    toggle();
+  });
+  let queued = false;
+  function schedule() {
+    if (queued || (!page && !location.pathname.startsWith("/spanish/watch"))) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; refresh(); });
+  }
+  desktop.addEventListener("change", schedule);
+  window.addEventListener("popstate", schedule);
+  new MutationObserver(schedule).observe(document.body, {childList:true, subtree:true});
+  refresh();
+})();
