@@ -16,6 +16,14 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 4. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. Check that **Total input time** shows hours and minutes.
 5. **For YouTube logging**, open the Violentmonkey menu on the signed-in Dreaming tab and select **Use this Dreaming account**. Reload any open YouTube tabs.
 
+## Features 
+
+- Embeds a "Log to Dreaming Spanish" to Youtube
+- Theater mode for the Dreaming Spanish video player
+- Badge progress
+- Calendar view shows hours instead of minutes
+- More!
+  
 <details>
 <summary><strong>Alternative setup for Firefox 142 or later</strong></summary>
 
