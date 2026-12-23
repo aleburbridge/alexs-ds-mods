@@ -10,10 +10,8 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Calendar progress time in hours + minutes (instead of just minutes 🙄)
 - Separate calendar blocks with more space for watch times
 - Badge progress bars, counts and challenge goals
-- Completed series by level, with guides and episode counts
-- Series suggestions ranked by time left
-- Estimated watch time by country and teacher
-- Teacher search and watch time filters
+- Completed series by level, with guides and episode counts 
+- Series suggestions ranked by time left (on the badges page)
 - Automatic Violentmonkey updates from GitHub
 
 ## Screenshots
