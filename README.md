@@ -1,4 +1,4 @@
-<img width="1055" height="663" alt="image" src="https://github.com/user-attachments/assets/84a38844-7b66-4af2-85ba-ea43c5d42e2a" /># 🇪🇸 Alex's DS mods
+# 🇪🇸 Alex's DS mods
 
 Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spanish/progress)
 
@@ -16,6 +16,12 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Automatic Violentmonkey updates from GitHub
 
 ## Screenshots
+
+### YouTube logging
+
+<p align="center">
+  <img src="docs/screenshots/youtube.svg" width="749" alt="Log to Dreaming Spanish button and duration menu outlined in yellow below a YouTube video">
+</p>
 
 ### Overall progression
 
@@ -48,12 +54,6 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 ### Theater mode
 
 ![Dreaming Spanish video in the wider player with the Exit theater button below](docs/screenshots/theater-mode.png)
-
-### YouTube logging
-
-<p align="center">
-  <img src="docs/screenshots/youtube.svg" width="749" alt="Log to Dreaming Spanish button and duration menu outlined in yellow below a YouTube video">
-</p>
 
 ## Setup
 
