@@ -54,7 +54,17 @@ async function test() {
       }
       return route.fulfill({contentType: "text/html", body: `
         <script>localStorage.setItem("token", "test-session")</script>
-        <div data-testid="total-input-time">1h</div>
+        <div data-testid="overall-progression-card">
+          <p data-testid="total-input-time">1 hr</p>
+          <div class="ds-overall-progression-card__info">
+            <p class="ds-overall-progression-card__info-label--sm">0 hr</p>
+            <p class="ds-overall-progression-card__info-label--sm">50 hrs</p>
+          </div>
+          <div class="ds-overall-progression-card__projection-card-bottom">
+            <p>Hours to level 2</p>
+            <p class="ds-overall-progression-card__projection-card-label-4">49 hrs</p>
+          </div>
+        </div>
         <a class="ds-profile-achievements-group-card__item" href="/spanish/user/me/achievements/beginner"></a>
         <div class="ds-watch-page"><div class="ds-video-section__header"></div>
           <div class="ds-video-section__player"></div></div>`});
@@ -66,6 +76,16 @@ async function test() {
     const ds = await context.newPage();
     await ds.goto(dreaming + "/spanish/progress");
     await ds.getByText("1h 2m").waitFor();
+    await ds.getByText("48h 58m").waitFor();
+    // Dreaming can redraw just the projection without replacing the total.
+    await ds.getByText("48h 58m").evaluate(el => el.firstChild.data = "49 hrs");
+    await ds.getByText("48h 58m").waitFor();
+    await ds.evaluate(() => {
+      history.pushState({}, "", "/spanish/watch");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await ds.getByText("1 hr", {exact:true}).waitFor();
+    await ds.getByText("49 hrs").waitFor();
     await ds.goto(dreaming + "/spanish/user/me/achievements");
     await ds.locator(".dsp-meter").getByText("1 / 10").waitFor();
     await ds.goto(dreaming + "/spanish/watch");

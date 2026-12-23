@@ -6,7 +6,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 - “Log to Dreaming Spanish” button on YouTube
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
-- Total progress time in hours + minutes (instead of just hours)
+- Total input time and time to the next level in hours + minutes
 - Calendar input time in hours + minutes (instead of just minutes 🙄)
 - Separate calendar blocks with more space for watch times
 - Badge progress bars, counts and challenge goals
@@ -15,6 +15,32 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Automatic Violentmonkey updates from GitHub
 
 ## Screenshots
+
+### Overall progression
+
+<table>
+  <tr>
+    <th>Before</th>
+    <th>After</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/screenshots/progress-before.png" width="373" alt="Total input time of 125 hrs and 25 hrs to level 3"></td>
+    <td valign="top"><img src="docs/screenshots/progress-after.png" width="373" alt="Total input time of 125h 32m and 24h 28m to level 3"></td>
+  </tr>
+</table>
+
+### Activity calendar
+
+<table>
+  <tr>
+    <th>Before</th>
+    <th>After</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/screenshots/calendar-before.png" width="360" alt="Connected calendar days with watch time in minutes, including 115m on December 1"></td>
+    <td valign="top"><img src="docs/screenshots/calendar-after.png" width="386" alt="Separate calendar days with watch time in hours and minutes, including 1h 55m on December 1"></td>
+  </tr>
+</table>
 
 ### Badges page
 
