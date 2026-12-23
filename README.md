@@ -1,4 +1,4 @@
-# 🇪🇸 Alex's DS mods
+<img width="902" height="351" alt="image" src="https://github.com/user-attachments/assets/e9ef8cf5-f214-4b7d-9f71-c4acfe8e2612" />
 
 Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spanish/progress)
 
