@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dreaming Spanish Achievement Progress
 // @namespace    local.dreaming.spanish
-// @version      1.7.1.5
+// @version      1.7.1.6
 // @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js
 // @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js
 // @description  Add theater mode, compact progress times and achievement details.
@@ -178,17 +178,43 @@
   }
 
   // Use the same Spanish-only totals as Dreaming's Overall progression card.
-  function inputTime(user) {
+  function progressTimes(user, target) {
     const platform = user?.cumulativeWatchTimes?.es;
     const outside = user?.externalTimeSummary?.es?.timeSeconds;
     if (platform == null && outside == null) return null;
     const seconds = (platform ?? 0) + (outside ?? 0);
     if (!Number.isFinite(seconds) || seconds < 0) return null;
-    return compactTime(Math.floor(seconds / 60));
+    // Subtract completed minutes so even one second left shows as 0h 1m.
+    const minutes = Math.floor(seconds / 60);
+    const hours = /^(\d+)\s*hrs?$/.exec(target?.trim());
+    const left = hours && Number(hours[1]) * 60 - minutes;
+    return {total: compactTime(minutes), remaining: left > 0 ? compactTime(left) : null};
   }
 
   function compactTime(minutes) {
     return Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+  }
+
+  // React can replace either time independently. Restore only text we still own.
+  function trackTime(element) {
+    const original = element?.textContent;
+    let label;
+    return {
+      changed(node) {
+        return element !== node || element?.textContent !== (label ?? original);
+      },
+      show(text) {
+        if (!text || !element?.isConnected || element.textContent !== original) return;
+        label = text;
+        element.textContent = label;
+        element.classList.add("dsp-total");
+      },
+      restore() {
+        if (!element) return;
+        if (element.textContent === label) element.textContent = original;
+        element.classList.remove("dsp-total");
+      }
+    };
   }
 
   // Preserve the date, streak styling, goal state and original screen reader label.
@@ -229,8 +255,9 @@
     @container (width < 288px) {
       [data-testid="your-activity-calendar"] .dsp-day-time {width:min-content; font-size:10px}
     }
-    .ds-overall-progression-card__info:has(.dsp-total) {flex-wrap:wrap;gap:4px 12px}
-    .ds-overall-progression-card__info .dsp-total {font-weight:600}
+    .ds-overall-progression-card__info:has(.dsp-total),
+    .ds-overall-progression-card__projection-card-bottom:has(.dsp-total) {flex-wrap:wrap;gap:4px 12px}
+    .ds-overall-progression-card .dsp-total {font-weight:600;white-space:nowrap}
     .dsp-meter,.dsp-detail,.dsp-error {
       color:var(--color-font,#272d37); font:500 12px/1.4 "Readex Pro",sans-serif;
       font-variant-numeric:tabular-nums; text-align:center;
@@ -481,10 +508,9 @@
   function clear() {
     current?.controller.abort();
     if (current?.total) {
-      const {total, label, original, observer} = current;
-      observer.disconnect();
-      if (total.textContent === label) total.textContent = original;
-      total.classList.remove("dsp-total");
+      current.observer.disconnect();
+      current.total.restore();
+      current.remaining.restore();
     }
     current = null;
     for (const el of document.querySelectorAll(".dsp-meter,.dsp-detail,.dsp-error")) {
@@ -547,12 +573,10 @@
     try {
       const {user} = await read("/api/user?timezone=" + (-new Date().getTimezoneOffset()/60));
       if (state.total) {
-        const label = inputTime(user);
-        if (label && state === current && token === localStorage.getItem("token") &&
-            state.total.isConnected && state.total.textContent === state.original) {
-          state.label = label;
-          state.total.textContent = label;
-          state.total.classList.add("dsp-total");
+        const times = progressTimes(user, state.target);
+        if (times && state === current && token === localStorage.getItem("token")) {
+          state.total.show(times.total);
+          state.remaining.show(times.remaining);
         }
         return;
       }
@@ -591,20 +615,22 @@
     queued = false;
     const progress = /^\/spanish\/progress\/?$/.test(location.pathname);
     if (progress) formatCalendar();
-    const total = progress &&
-      document.querySelector('[data-testid="total-input-time"]');
-    if (current?.total && (total !== current.total ||
-        total.textContent !== (current.label ?? current.original))) clear();
+    const total = progress ? document.querySelector('[data-testid="total-input-time"]') : null;
+    const card = total?.closest('[data-testid="overall-progression-card"]');
+    const remaining = card?.querySelector(".ds-overall-progression-card__projection-card-label-4");
+    const target = card?.querySelector(".ds-overall-progression-card__info-label--sm:last-child")?.textContent;
+    if (current?.total && (current.total.changed(total) || current.remaining.changed(remaining) ||
+        current.target !== target)) clear();
     if (total) {
       if (current && !current.total) clear();
       if (!current) {
         const token = localStorage.getItem("token");
         if (!token) return;
         const observer = new MutationObserver(schedule);
-        observer.observe(total, {characterData:true, subtree:true, childList:true});
+        observer.observe(card || total, {characterData:true, subtree:true, childList:true});
         const activity = document.querySelector('[data-testid="your-activity-card"]');
         if (activity) observer.observe(activity, {characterData:true, subtree:true});
-        current = {total, original:total.textContent, observer,
+        current = {total:trackTime(total), remaining:trackTime(remaining), target, observer,
           controller:new AbortController(), time:Date.now()};
         load(current, token);
       }
