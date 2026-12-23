@@ -8,6 +8,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
 - Total progress time in hours + minutes (instead of just hours)
 - Calendar progress time in hours + minutes (instead of just minutes 🙄)
+- Separate calendar blocks with more space for watch times
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts
 - Series suggestions ranked by time left

@@ -194,16 +194,26 @@
   }
 
   const css = `
-    [data-testid="your-activity-calendar"] {container-type:inline-size}
-    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"]:has(.dsp-day-time) {
-      width:min(54px, 100%);
+    .ds-your-activity-card__block:has([data-testid="your-activity-calendar"]) {flex-grow:1.2}
+    [data-testid="your-activity-calendar"] {container-type:inline-size; --calendar-row-gap:10px}
+    [data-testid="your-activity-calendar"] [role="gridcell"] {vertical-align:top}
+    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"] {
+      width:min(56px, calc(100% - 4px));
     }
-    [data-testid="your-activity-calendar"] span:has(> .dsp-day-time) {
-      width:100%; padding-inline:0;
+    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"] > span {
+      width:100%; height:auto; min-height:48px; padding:7px 0; gap:3px;
+    }
+    /* Hide the streak connectors so each day stands on its own. */
+    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"] > span::before,
+    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"] > span::after {
+      content:none;
     }
     [data-testid="your-activity-calendar"] .dsp-day-time {
-      font-size:clamp(8px, 2.75cqw, 11px); line-height:12px; white-space:nowrap;
-      font-variant-numeric:tabular-nums;
+      font-size:clamp(9px, 3cqw, 11px); line-height:13px;
+      font-variant-numeric:tabular-nums; text-align:center;
+    }
+    @container (width < 288px) {
+      [data-testid="your-activity-calendar"] .dsp-day-time {width:min-content; font-size:10px}
     }
     .ds-overall-progression-card__info:has(.dsp-total) {flex-wrap:wrap;gap:4px 12px}
     .ds-overall-progression-card__info .dsp-total {font-weight:600}
