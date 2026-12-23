@@ -67,16 +67,9 @@ Each pair shows the original view on the left and the mod on the right.
 
 ### Firefox
 
-1. [Download the source ZIP](https://github.com/aleburbridge/alexs-ds-mods/archive/refs/heads/main.zip) and extract it.
-2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `extension/manifest.json` in the extracted folder.
-3. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. For YouTube logging, click the extension icon, select **Find my ID → Save user ID** and reload any open YouTube tabs.
-
-Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) when you restart it. Repeat step 2 to load the extension again.
-
-### 🐵 Violentmonkey (For Firefox, ignore the Firefox instructions above & just do this if you don't want to reload the extension on every restart)
-
-In [Violentmonkey](https://violentmonkey.github.io/get-it/), go to **Settings → Import ZIP** and select `alexs-ds-mods.zip`.
-
+1. In [Violentmonkey](https://violentmonkey.github.io/get-it/), go to **Settings → Import ZIP** and select `alexs-ds-mods.zip`.
+2. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. For YouTube logging, click the extension icon, select **Find my ID → Save user ID** and reload any open YouTube tabs.
+   
 ## Disclaimer
 
 **Unofficial project.** I built these tools as a free, non-commercial hobby project simply to make Dreaming Spanish easier and more enjoyable to use. I’m sharing them in case other learners find them useful. I receive nothing in return.
