@@ -29,7 +29,10 @@ for(const earned of [true,false]){
  assert.equal(p.teachers[2].watched,4200);
 }
 console.log('PASS 0 seconds, fractional, one second short, exactly one hour and over an hour on both earned and locked badges');
-for (const [platform,outside,expected] of [[125*3600+31*60+59,60,'125h 32m'],[0,0,'0h 0m'],[3600,60,'1h 1m'],[3599,1,'1h 0m'],[null,null,null],[120,undefined,'0h 2m']]){
+for (const [platform,outside,expected] of [
+  [125*3600+31*60+59,60,'125h 32m'], [0,0,'0m'], [59,0,'0m'],
+  [3600,60,'1h 1m'], [3599,1,'1h'], [null,null,null], [35*60,undefined,'35m']
+]){
  const times=progressTimes({cumulativeWatchTimes:{es:platform,fr:5000}, externalTimeSummary:{es:{timeSeconds:outside},fr:{timeSeconds:1000}}});
  assert.equal(times === null ? null : times.total,expected);
 }
@@ -37,33 +40,37 @@ const remaining=(seconds,target,outside=0)=>progressTimes({
   cumulativeWatchTimes:{es:seconds}, externalTimeSummary:{es:{timeSeconds:outside}}
 },target).remaining;
 assert.equal(remaining(125*3600+31*60+59,'150 hrs',60),'24h 28m');
-assert.equal(remaining(49*3600,'50 hrs'),'1h 0m');
-assert.equal(remaining(50*3600-1,'50 hrs'),'0h 1m');
+assert.equal(remaining(49*3600,'50 hrs'),'1h');
+assert.equal(remaining(50*3600-35*60,'50 hrs'),'35m');
+assert.equal(remaining(50*3600-1,'50 hrs'),'1m');
 assert.equal(remaining(50*3600,'50 hrs'),null);
-assert.equal(remaining(50*3600,'150 hrs'),'100h 0m');
+assert.equal(remaining(50*3600,'150 hrs'),'100h');
 assert.equal(remaining(1500*3600,undefined),null);
 assert.equal(remaining(3600,'Loading'),null);
 console.log('PASS Spanish total, next level, minute boundaries and missing targets');
 
 // Keep both nodes intact when React reuses a calendar cell for another month.
 context.Node = {TEXT_NODE: 3};
-const number = {nodeType: 3, data: '125', nextSibling: {textContent: 'm'}};
+const number = {nodeType: 3, data: '125', nextSibling: {nodeType: 3, data: 'm'}};
 const cell = {
   firstChild: number,
-  get textContent() { return number.data + (number.nextSibling?.textContent || ''); },
+  get textContent() { return number.data + (number.nextSibling?.data || ''); },
   classList: {add(name) { assert.equal(name, 'dsp-day-time'); }}
 };
 context.document = {querySelector: () => ({querySelectorAll: () => [cell]})};
-formatCalendar();
-formatCalendar();
-assert.equal(cell.textContent, '2h 5m');
-number.data = '60';
-formatCalendar();
-assert.equal(cell.textContent, '1h 0m');
-number.nextSibling = null;
-number.data = '7m';
-formatCalendar();
-assert.equal(cell.textContent, '0h 7m');
+for (const unit of [number.nextSibling, null]) {
+  number.nextSibling = unit;
+  for (const [minutes, expected] of [
+    [35,'35m'], [125,'2h 5m'], [60,'1h'], [120,'2h'], [0,'0m'],
+    [7,'7m'], [59,'59m'], [120,'2h'], [61,'1h 1m']
+  ]) {
+    number.data = String(minutes) + (unit ? '' : 'm');
+    formatCalendar();
+    formatCalendar();
+    assert.equal(cell.textContent, expected);
+    assert.equal(number.nextSibling, unit);
+  }
+}
 console.log('PASS calendar labels, repeated renders and month changes');
 function sample(id,done,length,position=0,count=10,cut=0) {
  const videos=Array.from({length:count},(_,i)=>({...v(id+i,id),duration:length,endCutout:cut}));

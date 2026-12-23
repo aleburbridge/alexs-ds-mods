@@ -6,8 +6,8 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 - “Log to Dreaming Spanish” button on YouTube
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
-- Total input time and time to the next level in hours + minutes
-- Calendar input time in hours + minutes (instead of just minutes 🙄)
+- Compact times for total input, time to the next level and calendar days (`35m`, `2h`, `1h 55m`)
+- `0m` on calendar days without input
 - Separate calendar blocks with more space for watch times
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts 
@@ -17,57 +17,35 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ## Screenshots
 
+Each pair shows the original view on the left and the mod on the right.
+
 ### Overall progression
 
-<table>
-  <tr>
-    <th>Before</th>
-    <th>After</th>
-  </tr>
-  <tr>
-    <td valign="top"><img src="docs/screenshots/progress-before.png" width="373" alt="Total input time of 125 hrs and 25 hrs to level 3"></td>
-    <td valign="top"><img src="docs/screenshots/progress-after.png" width="373" alt="Total input time of 125h 32m and 24h 28m to level 3"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/progress-before.png" width="49%" align="top" alt="Total input time of 149 hrs and 1 hr to level 3">
+  <img src="docs/screenshots/progress-after.png" width="49%" align="top" alt="Total input time of 149h 25m and 35m to level 3">
+</p>
 
 ### Activity calendar
 
-<table>
-  <tr>
-    <th>Before</th>
-    <th>After</th>
-  </tr>
-  <tr>
-    <td valign="top"><img src="docs/screenshots/calendar-before.png" width="360" alt="Connected calendar days with watch time in minutes, including 115m on December 1"></td>
-    <td valign="top"><img src="docs/screenshots/calendar-after.png" width="386" alt="Separate calendar days with watch time in hours and minutes, including 1h 55m on December 1"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/calendar-before.png" width="47%" align="top" alt="Connected calendar days with watch time in minutes, including 115m on December 1">
+  <img src="docs/screenshots/calendar-after.png" width="51%" align="top" alt="Separate calendar days showing 2h on December 9, 35m on December 10 and 0m on December 11">
+</p>
 
 ### Badges page
 
-<table>
-  <tr>
-    <th>Before</th>
-    <th>After</th>
-  </tr>
-  <tr>
-    <td valign="top"><img src="docs/screenshots/badges-before.png" width="414" alt="Original badges page showing series, countries, teachers, and challenges"></td>
-    <td valign="top"><img src="docs/screenshots/badges-after.png" width="333" alt="Badges page with progress bars, counts, completion marks, and challenge goals"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/badges-before.png" width="54%" align="top" alt="Original badges page showing series, countries, teachers, and challenges">
+  <img src="docs/screenshots/badges-after.png" width="44%" align="top" alt="Badges page with progress bars, counts, completion marks, and challenge goals">
+</p>
 
 ### Intermediate series
 
-<table>
-  <tr>
-    <th>Before</th>
-    <th>After</th>
-  </tr>
-  <tr>
-    <td valign="top"><img src="docs/screenshots/series-before.png" width="373" alt="Locked In the Flow badge with a goal of 10 Intermediate series"></td>
-    <td valign="top"><img src="docs/screenshots/series.png" width="373" alt="In the Flow badge showing 8 of 10 Intermediate series completed and suggestions ranked by time left"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/series-before.png" width="49%" align="top" alt="Locked In the Flow badge with a goal of 10 Intermediate series">
+  <img src="docs/screenshots/series.png" width="49%" align="top" alt="In the Flow badge showing 8 of 10 Intermediate series completed and suggestions ranked by time left">
+</p>
 
 ### Theater mode
 

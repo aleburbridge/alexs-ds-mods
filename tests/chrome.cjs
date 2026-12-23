@@ -54,6 +54,13 @@ async function test() {
       }
       return route.fulfill({contentType: "text/html", body: `
         <script>localStorage.setItem("token", "test-session")</script>
+        <div data-testid="your-activity-card">
+          <div data-testid="your-activity-calendar">
+            <div role="gridcell"><div role="button"><span>1<span>120m</span></span></div></div>
+            <div role="gridcell"><div role="button"><span>2</span></div></div>
+            <div role="gridcell"><div role="button" data-disabled><span>3</span></div></div>
+          </div>
+        </div>
         <div data-testid="overall-progression-card">
           <p data-testid="total-input-time">1 hr</p>
           <div class="ds-overall-progression-card__info">
@@ -77,6 +84,10 @@ async function test() {
     await ds.goto(dreaming + "/spanish/progress");
     await ds.getByText("1h 2m").waitFor();
     await ds.getByText("48h 58m").waitFor();
+    await ds.getByText("2h", {exact:true}).waitFor();
+    const days = ds.getByTestId("your-activity-calendar").locator('[role="button"] > span');
+    assert.deepEqual(await days.evaluateAll(spans =>
+      spans.map(day => getComputedStyle(day, "::after").content)), ["none", '"0m"', "none"]);
     // Dreaming can redraw just the projection without replacing the total.
     await ds.getByText("48h 58m").evaluate(el => el.firstChild.data = "49 hrs");
     await ds.getByText("48h 58m").waitFor();
