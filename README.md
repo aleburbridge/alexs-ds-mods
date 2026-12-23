@@ -1,4 +1,4 @@
-# 🇪🇸 Alex's DS mods
+<img width="1055" height="663" alt="image" src="https://github.com/user-attachments/assets/84a38844-7b66-4af2-85ba-ea43c5d42e2a" /># 🇪🇸 Alex's DS mods
 
 Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spanish/progress)
 
@@ -56,6 +56,8 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 </p>
 
 ## Setup
+
+You don't need to clone the whole repo, just [alexs-ds-mods.zip (Firefox)](https://github.com/aleburbridge/alexs-ds-mods/alexs-ds-mods.zip) or [alexs-ds-mods-chrome.zip (Chrome)](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/alexs-ds-mods-chrome.zip)
 
 ### Chrome
 
