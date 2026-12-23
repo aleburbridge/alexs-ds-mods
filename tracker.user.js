@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dreaming Spanish Achievement Progress
 // @namespace    local.dreaming.spanish
-// @version      1.7.1.7
+// @version      1.7.1.8
 // @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js
 // @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js
 // @description  Add theater mode, compact progress times and achievement details.
@@ -184,7 +184,7 @@
     if (platform == null && outside == null) return null;
     const seconds = (platform ?? 0) + (outside ?? 0);
     if (!Number.isFinite(seconds) || seconds < 0) return null;
-    // Subtract completed minutes so even one second left shows as 0h 1m.
+    // Subtract completed minutes so even one second left shows as 1m.
     const minutes = Math.floor(seconds / 60);
     const hours = /^(\d+)\s*hrs?$/.exec(target?.trim());
     const left = hours && Number(hours[1]) * 60 - minutes;
@@ -192,7 +192,7 @@
   }
 
   function compactTime(minutes) {
-    return Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+    return durationLabel(minutes * 60);
   }
 
   // React can replace either time independently. Restore only text we still own.
@@ -222,14 +222,19 @@
     const calendar = document.querySelector('[data-testid="your-activity-calendar"]');
     if (!calendar) return;
     for (const label of calendar.querySelectorAll('[role="gridcell"] span > span')) {
-      const minutes = /^(\d+)m$/.exec(label.textContent);
-      if (!minutes) continue;
-      // React may keep the number and "m" in separate text nodes across months.
       const node = label.firstChild;
       if (node?.nodeType !== Node.TEXT_NODE) continue;
-      const text = compactTime(Number(minutes[1]));
-      node.data = node.nextSibling?.textContent === "m" ? text.slice(0, -1) : text;
+      // React may update only the number when reusing a day. Keep its separate
+      // "m" node in place, even when the formatted time ends in hours.
+      const unit = node.nextSibling;
+      if (unit && (unit.nodeType !== Node.TEXT_NODE || !/^m?$/.test(unit.data))) continue;
+      const match = (unit ? /^(\d+)$/ : /^(\d+)m$/).exec(node.data);
+      if (!match) continue;
       label.classList.add("dsp-day-time");
+      const text = compactTime(Number(match[1]));
+      if (label.textContent === text) continue;
+      node.data = text;
+      if (unit?.data) unit.data = "";
     }
   }
 
@@ -248,7 +253,12 @@
     [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"] > span::after {
       content:none;
     }
-    [data-testid="your-activity-calendar"] .dsp-day-time {
+    /* Dreaming omits the time span on days without activity. Skip future dates. */
+    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"]:not([data-disabled]) > span:not(:has(> span))::after {
+      content:"0m";
+    }
+    [data-testid="your-activity-calendar"] .dsp-day-time,
+    [data-testid="your-activity-calendar"] [role="gridcell"] [role="button"] > span::after {
       font-size:clamp(9px, 3cqw, 11px); line-height:13px;
       font-variant-numeric:tabular-nums; text-align:center;
     }
