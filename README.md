@@ -73,7 +73,7 @@ Each pair shows the original view on the left and the mod on the right.
 
 Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) when you restart it. Repeat step 2 to load the extension again.
 
-### 🐵 Violentmonkey (Firefox)
+### 🐵 Violentmonkey (For Firefox, ignore the Firefox instructions above & just do this if you don't want to reload the extension on every restart)
 
 In [Violentmonkey](https://violentmonkey.github.io/get-it/), go to **Settings → Import ZIP** and select `alexs-ds-mods.zip`.
 
