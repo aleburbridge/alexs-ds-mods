@@ -12,6 +12,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts 
 - Series suggestions ranked by time left (on the badges page)
+- One ZIP for both Violentmonkey scripts
 - Automatic Violentmonkey updates from GitHub
 
 ## Screenshots
@@ -82,7 +83,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ### Chrome
 
-1. [Download the Chrome ZIP](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/oxhouse-ds-mod-chrome.zip) and extract it.
+1. [Download the Chrome ZIP](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/alexs-ds-mods-chrome.zip) and extract it.
 2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the extracted folder containing `manifest.json`.
 3. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress). For YouTube logging, click the extension icon, select **Find my ID → Save user ID** and reload any open YouTube tabs.
 
@@ -94,14 +95,9 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 Firefox removes [temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) when you restart it. Repeat step 2 to load the extension again.
 
-### 🐵 Violentmonkey (Firefox - saves you from reloading the extension on every startup)
+### 🐵 Violentmonkey (Firefox)
 
-1. Install [Violentmonkey](https://violentmonkey.github.io/get-it/).
-2. Open the [Dreaming tracker](https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js) and optionally the [YouTube logger](https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js). Click **Install** or **Reinstall** for each script. If you used a ZIP or localhost, close any tracking tabs and use these links once to switch.
-3. Close the installer tabs. In **Violentmonkey → Settings → Check for script updates**, select **Daily**. Under **Installed scripts**, click **Update all scripts** (the circular arrow) once to run the first check. Reload open Dreaming or YouTube pages after an update.
-4. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress). For YouTube logging, select **Use this Dreaming account** in the Violentmonkey menu on that tab and reload YouTube.
-
-GitHub Actions publishes the scripts when their source changes on `main`. To build them locally, run `python3 build.py --userscripts`. For ZIP import, run `python3 build.py` or `python3 build.py --with-logger`.
+In [Violentmonkey](https://violentmonkey.github.io/get-it/), go to **Settings → Import ZIP** and select `alexs-ds-mods.zip`.
 
 ## Disclaimer
 

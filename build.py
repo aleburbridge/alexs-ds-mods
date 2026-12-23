@@ -8,8 +8,9 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parent
 EXTENSION = ROOT / "extension"
 USERSCRIPTS = ROOT / "userscripts"
-OUTPUT = ROOT / "oxhouse-ds-mod.zip"
-CHROME_OUTPUT = ROOT / "dist" / "oxhouse-ds-mod-chrome.zip"
+OUTPUT = ROOT / "alexs-ds-mods.zip"
+FIREFOX_OUTPUT = ROOT / "dist" / "alexs-ds-mods-firefox.zip"
+CHROME_OUTPUT = ROOT / "dist" / "alexs-ds-mods-chrome.zip"
 LOGGER = "Log to Dreaming Spanish.user.js"
 TRACKER = "Dreaming Spanish Achievement Progress.user.js"
 
@@ -48,8 +49,15 @@ def package_extension(archive, chrome):
         archive.write(EXTENSION / name, name)
 
 
-def build(*, firefox=False, chrome=False, with_logger=False):
-    output = CHROME_OUTPUT if chrome else OUTPUT
+def build(*, firefox=False, chrome=False, with_logger=True):
+    output = OUTPUT
+    if firefox:
+        output = FIREFOX_OUTPUT
+    elif chrome:
+        output = CHROME_OUTPUT
+    elif not with_logger:
+        output = ROOT / "dist" / "tracker.zip"
+    output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=ROOT) as temp:
         package = Path(temp) / output.name
         with ZipFile(package, "w", ZIP_DEFLATED) as archive:
@@ -72,7 +80,8 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--userscripts", action="store_true", help="Build both .user.js files in dist/userscripts/")
-    options.add_argument("--with-logger", action="store_true", help="Include the YouTube userscript")
+    options.add_argument("--with-logger", action="store_true", default=True, help="Include the YouTube userscript (default)")
+    options.add_argument("--tracker-only", action="store_false", dest="with_logger", help="Build dist/tracker.zip without the YouTube userscript")
     options.add_argument("--firefox", action="store_true", help="Build the Firefox extension instead")
     options.add_argument("--chrome", action="store_true", help="Build the Chrome extension in dist/")
     args = parser.parse_args()

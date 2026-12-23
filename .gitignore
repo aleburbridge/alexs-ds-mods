@@ -2,6 +2,7 @@
 /dist/
 /web-ext-artifacts/
 *.zip
+!/alexs-ds-mods.zip
 *.xpi
 node_modules/
 __pycache__/
