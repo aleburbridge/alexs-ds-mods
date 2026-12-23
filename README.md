@@ -17,8 +17,6 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ## Screenshots
 
-Each pair shows the original view on the left and the mod on the right.
-
 ### Overall progression
 
 <p align="center">
@@ -40,7 +38,7 @@ Each pair shows the original view on the left and the mod on the right.
   <img src="docs/screenshots/badges-after.png" width="44%" align="top" alt="Badges page with progress bars, counts, completion marks, and challenge goals">
 </p>
 
-### Intermediate series
+### Series view in Badges
 
 <p align="center">
   <img src="docs/screenshots/series-before.png" width="49%" align="top" alt="Locked In the Flow badge with a goal of 10 Intermediate series">
