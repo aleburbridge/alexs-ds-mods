@@ -55,7 +55,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
   </tr>
 </table>
 
-### Beginner series
+### Intermediate series
 
 <table>
   <tr>
@@ -63,8 +63,8 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
     <th>After</th>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/screenshots/series-before.png" width="373" alt="Finding Your Feet badge confirming completion of ten Beginner series"></td>
-    <td valign="top"><img src="docs/screenshots/series.png" width="373" alt="Finding Your Feet badge with a full 10/10 progress bar and a list of completed Beginner series with episode counts"></td>
+    <td valign="top"><img src="docs/screenshots/series-before.png" width="373" alt="Locked In the Flow badge with a goal of 10 Intermediate series"></td>
+    <td valign="top"><img src="docs/screenshots/series.png" width="373" alt="In the Flow badge showing 8 of 10 Intermediate series completed and suggestions ranked by time left"></td>
   </tr>
 </table>
 
