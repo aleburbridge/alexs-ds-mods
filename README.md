@@ -5,8 +5,9 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 ## Features
 
 - “Log to Dreaming Spanish” button on YouTube
-- Theater mode with a `T` shortcut and saved preference
-- Total input and calendar times in hours and minutes (instead of minutes which gets unintuitive with large numbers)
+- Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
+- Total progress time in hours + minutes (instead of just hours)
+- Calendar progress time in hours + minutes (instead of just minutes 🙄)
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts
 - Series suggestions ranked by time left
