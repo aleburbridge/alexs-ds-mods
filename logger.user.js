@@ -1,17 +1,17 @@
 // ==UserScript==
 // @name         Log to Dreaming Spanish
 // @namespace    local.dreaming.spanish
-// @version      1.2.1.5
+// @version      1.5.0.6
 // @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
-// @description  Add watching time from the YouTube action bar.
+// @description  See today’s Spanish input by the YouTube title and log videos from the action bar.
 // @match        https://www.youtube.com/*
 // @match        https://app.dreaming.com/*
 // @run-at       document-start
 // @inject-into  content
 // @noframes
 // @grant        GM_registerMenuCommand
-// @grant        GM_openInTab
+// @grant        GM_addValueChangeListener
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_listValues
@@ -21,197 +21,225 @@
 (() => {
 "use strict";
 
-const PROGRESS = "https://app.dreaming.com/spanish/progress/time-outside";
-const busy = new Map();
-
-function localDay() {
-  const d = new Date();
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"),
-    String(d.getDate()).padStart(2, "0")].join("-");
-}
-
-function randomHex(bytes) {
-  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
-    n => n.toString(16).padStart(2, "0")).join("");
-}
-
-async function digest(text) {
-  const data = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(data), x => x.toString(16).padStart(2, "0")).join("");
-}
-
-// Runs in Firefox's isolated world in a Dreaming tab. Authorization stays on
-// that origin. Do not return the session, the profile or raw API responses.
-async function submitOnDreaming(expected, entry) {
+// Runs only on Dreaming. Keep the session and profile there and identify the totals by an account fingerprint.
+async function readProgress() {
   const origin = "https://app.dreaming.com";
   if (location.origin !== origin) return "unavailable";
-  let posting = false;
   try {
     const token = localStorage.getItem("token");
     if (!token) return "signin";
     const options = {
       headers: {Authorization: "Bearer " + token},
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(15000)
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000)
     };
-    const zone = -new Date().getTimezoneOffset() / 60;
-    const profile = await fetch(origin + "/api/user?timezone=" + zone, options);
-    if ([401, 403].includes(profile.status)) return "signin";
-    if (!profile.ok) return "unavailable";
-    const id = (await profile.json())?.user?.userId;
-    if (typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id)) return "unavailable";
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id.toLowerCase()));
-    const fingerprint = Array.from(new Uint8Array(hash),
-      x => x.toString(16).padStart(2, "0")).join("");
-    // Menu setup is read-only and never returns the raw account ID.
-    if (entry === null) return {fingerprint};
-    if (fingerprint !== expected) return "account";
 
-    posting = true;
-    const response = await fetch(origin + "/api/externalTime?language=es", {
-      ...options, method: "POST", body: JSON.stringify(entry)
-    });
-    if ([401, 403].includes(response.status)) return "signin";
-    if (!response.ok) {
+    // Dreaming starts a new study day at 4 a.m. local time.
+    const now = new Date();
+    const zone = -now.getTimezoneOffset() / 60;
+    if (now.getHours() < 4) now.setDate(now.getDate() - 1);
+    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0")].join("-");
+    const responses = await Promise.all([
+      fetch(origin + "/api/user?timezone=" + zone, options),
+      fetch(origin + "/api/dayWatchedTime?date=" + date + "&language=es", options)
+    ]);
+    if (responses.some(r => r.status === 401 || r.status === 403)) return "signin";
+    if (responses.some(r => !r.ok)) return "unavailable";
+    const [{user}, daily] = await Promise.all(responses.map(r => r.json()));
+    if (!user?.userId || !daily || daily.error || token !== localStorage.getItem("token"))
+      return "unavailable";
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.userId.toLowerCase()));
+    const account = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
+
+    // Dreaming omits the record on days without any input.
+    const seconds = daily.dayWatchedTime == null ? 0 : daily.dayWatchedTime.timeSeconds;
+    const goal = user.dailyGoals?.es ?? 0;
+    if (!Number.isFinite(seconds) || seconds < 0 || !Number.isFinite(goal) || goal < 0)
+      return "unavailable";
+    return {seconds, goal, account, day: now.toDateString(), checkedAt: Date.now()};
+  } catch {
+    return "unavailable";
+  }
+}
+
+// Never substitute yesterday's totals or a different account's input.
+function currentProgress(record, expected) {
+  if (typeof record === "string") return record;
+  const now = new Date();
+  if (now.getHours() < 4) now.setDate(now.getDate() - 1);
+  if (record?.day !== now.toDateString()) return "unsynced";
+  if (expected && record.account !== expected) return "account";
+  const {seconds, goal, checkedAt} = record;
+  return {seconds, goal, checkedAt};
+}
+
+// Keep a local snapshot while the user is on Dreaming. Never store the session.
+function watchDreaming(save) {
+  let pending;
+  function update() {
+    if (!pending) pending = readProgress().then(save).finally(() => { pending = null; });
+    return pending;
+  }
+  document.addEventListener("visibilitychange", update);
+  document.addEventListener("pause", update, true);
+  window.addEventListener("storage", event => {
+    if (event.key === "token" || event.key === null) update();
+  });
+  setInterval(() => { if (!document.hidden) update(); }, 60000);
+  if (!document.hidden) update();
+  return update;
+}
+
+// Shared by the extension and Violentmonkey. Only Dreaming consumes the queue.
+function createLogger(store) {
+  const busy = new Map();
+
+  function localDay() {
+    const d = new Date();
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0")].join("-");
+  }
+
+  async function digest(text) {
+    const data = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(data), x => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  function receipt(record) {
+    if (record?.saved) return {status: "saved", seconds: record.seconds};
+    if (record?.pending) return {
+      status: record.queued ? "queued" : "uncertain", seconds: record.pending.timeSeconds, locked: true
+    };
+    return {status: record?.error || "ready"};
+  }
+
+  async function enqueue(key, account, date, message) {
+    const previous = await store.get(key);
+    if (previous?.saved || previous?.queued) return receipt(previous);
+    const entry = previous?.pending || {
+      id: String(Date.now()) + Array.from(crypto.getRandomValues(new Uint8Array(7)),
+        n => n.toString(16).padStart(2, "0")).join(""),
+      timeSeconds: message.seconds,
+      description: message.title.trim(),
+      type: "watching",
+      date, today: date,
+      idempotencyKey: await digest("ds-user-script/" + key),
+      externalVideoUrl: "https://www.youtube.com/watch?v=" + message.videoId
+    };
+    await store.set(key, {queued: true, account, pending: entry});
+    return receipt(await store.get(key));
+  }
+
+  async function handle(message, account) {
+    const date = localDay();
+    const key = "log/" + date + "/" + await digest(account + "/" + message.videoId);
+    if (busy.has(key)) return busy.get(key);
+    if (message.action === "status") return receipt(await store.get(key));
+    if (message.action !== "log" || !Number.isSafeInteger(message.seconds) || message.seconds < 1 ||
+        typeof message.title !== "string" || !message.title.trim() || message.title.length > 512)
+      return {status: "invalid"};
+    const pending = enqueue(key, account, date, message).finally(() => busy.delete(key));
+    busy.set(key, pending);
+    return pending;
+  }
+
+  async function submit(account, entry) {
+    const origin = "https://app.dreaming.com";
+    if (location.origin !== origin) return "unavailable";
+    let posting = false;
+    try {
+      const token = localStorage.getItem("token");
+      if (!token) return "signin";
+      const options = {
+        headers: {Authorization: "Bearer " + token},
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000)
+      };
+      const zone = -new Date().getTimezoneOffset() / 60;
+      const profile = await fetch(origin + "/api/user?timezone=" + zone, options);
+      if (!profile.ok) return "unavailable";
+      const id = (await profile.json())?.user?.userId;
+      if (!id || await digest(id.toLowerCase()) !== account ||
+          await store.get("account") !== account || localStorage.getItem("token") !== token)
+        return "account";
+
+      posting = true;
+      const response = await fetch(origin + "/api/externalTime?language=es", {
+        ...options, method: "POST", body: JSON.stringify(entry)
+      });
+      if ([401, 403].includes(response.status)) return "signin";
       if ([400, 422].includes(response.status)) return "invalid";
       if (response.status === 429) return "limit";
-      return "uncertain";
-    }
-    if (response.status !== 204) {
-      const data = await response.json();
-      if (data?.error || data?.success === false) return "uncertain";
-    }
-    return "saved";
-  } catch {
-    return posting ? "uncertain" : "unavailable";
-  }
-}
-
-
-// The random fragment refers to a single request in this script's private
-// storage. No title, video ID or authorization is placed in the fragment.
-if (location.origin === "https://app.dreaming.com") {
-  const match = /^#ds-log-([a-f0-9]{32})$/.exec(location.hash);
-  if (!match) {
-    GM_registerMenuCommand("Use this Dreaming account", async () => {
-      const result = await submitOnDreaming(null, null);
-      if (!result?.fingerprint) {
-        alert("Couldn’t read your Dreaming account. Sign in and try again.");
-        return;
+      if (!response.ok) return "uncertain";
+      if (response.status !== 204) {
+        const data = await response.json();
+        if (data?.error || data?.success === false) return "uncertain";
       }
-      GM_setValue("account", result.fingerprint);
-      alert("Dreaming account connected. Reload any open YouTube tabs.");
-    });
-  } else {
-    const key = "request/" + match[1];
-    const item = GM_getValue(key);
-    if (item?.entry && item.expires > Date.now()) {
-      GM_setValue(key, {expires: item.expires, started: true});
-      if (!item.account || item.account !== GM_getValue("account")) {
-        GM_setValue(key, {expires: item.expires, status: "account"});
-        return;
+      return "saved";
+    } catch {
+      return posting ? "uncertain" : "unavailable";
+    }
+  }
+
+  async function drain() {
+    const account = await store.get("account");
+    if (!account) return;
+    let saved = false;
+    for (const key of await store.keys()) {
+      if (!key.startsWith("log/")) continue;
+      const record = await store.get(key);
+      if (!record?.queued || record.account !== account) continue;
+      const entry = record.pending;
+      const status = await submit(account, entry);
+      if (status === "saved") {
+        await store.set(key, {saved: true, seconds: entry.timeSeconds});
+        saved = true;
+      } else if (status === "invalid") {
+        await store.set(key, {error: status});
+      } else if (status === "uncertain") {
+        // Require an explicit retry with the same idempotency key after a lost response.
+        await store.set(key, {pending: entry});
+      } else {
+        // Signed out, wrong account, offline or rate-limited. Try again on a later sync.
+        break;
       }
-      submitOnDreaming(item.account, item.entry).then(status => {
-        GM_setValue(key, {expires: item.expires, status});
-      });
+    }
+    if (saved) await store.set("today", await readProgress());
+  }
+
+  function flush() {
+    if (location.origin !== "https://app.dreaming.com") return;
+    // Multiple Dreaming tabs can be notified of the same entry.
+    return navigator.locks.request("alexs-ds-mods/logs", drain);
+  }
+
+  async function prune() {
+    const today = "log/" + localDay() + "/";
+    for (const key of await store.keys()) {
+      if (key.startsWith("log/") && !key.startsWith(today) && !(await store.get(key))?.queued)
+        await store.remove(key);
     }
   }
-  return;
-}
-if (location.origin !== "https://www.youtube.com") return;
 
-async function sendEntry(entry, account) {
-  const nonce = randomHex(16);
-  const key = "request/" + nonce;
-  const expires = Date.now() + 32000;
-  GM_setValue(key, {entry, expires, account});
-  let tab;
-  try {
-    tab = GM_openInTab(PROGRESS + "#ds-log-" + nonce, {active: false, insert: true});
-    while (Date.now() < expires) {
-      await new Promise(resolve => setTimeout(resolve, 200));
-      const reply = GM_getValue(key);
-      if (reply?.status) return reply.status;
-      if (tab?.closed) break;
-    }
-    return "uncertain";
-  } catch {
-    return "uncertain";
-  } finally {
-    GM_deleteValue(key);
-    try { tab?.close(); } catch { /* Already closed. */ }
-  }
+  return {handle, flush, prune};
 }
 
-const storage = {
-  get(key) { return {[key]: GM_getValue(key)}; },
-  set(data) { for (const [key, value] of Object.entries(data)) GM_setValue(key, value); },
-  remove(key) { GM_deleteValue(key); }
-};
-
-async function save(key, date, message, account) {
-  const store = storage;
-  const previous = (await store.get(key))[key];
-  if (previous?.saved) return {status: "saved", seconds: previous.seconds};
-  // Retain the same request on a lost response, including across page reloads.
-  const entry = previous?.pending || {
-    id: String(Date.now()) + randomHex(7),
-    timeSeconds: message.seconds,
-    description: message.title.trim(),
-    type: "watching",
-    date, today: date,
-    idempotencyKey: await digest("ds-user-script/" + key),
-    externalVideoUrl: "https://www.youtube.com/watch?v=" + message.videoId
-  };
-  await store.set({[key]: {pending: entry}});
-  const status = await sendEntry(entry, account);
-  if (status === "saved") {
-    await store.set({[key]: {saved: true, seconds: entry.timeSeconds}});
-  } else if (status !== "uncertain" && !previous?.pending) {
-    await store.remove(key);
-  }
-  return {status, seconds: entry.timeSeconds, locked: status === "uncertain" || !!previous?.pending};
+function createExtensionLogger(api) {
+  const storage = api.storage.local;
+  return createLogger({
+    get: async key => (await storage.get(key))[key],
+    keys: () => storage.getKeys(),
+    set: (key, value) => storage.set({[key]: value}),
+    remove: key => storage.remove(key)
+  });
 }
 
-async function handle(message) {
-  const account = GM_getValue("account");
-  if (!account) return {status: message.action === "status" ? "ready" : "setup"};
-  const date = localDay();
-  const key = "log/" + date + "/" + await digest(account + "/" + message.videoId);
-  if (busy.has(key)) return busy.get(key);
-  if (message.action === "status") {
-    const record = (await storage.get(key))[key];
-    if (record?.saved) return {status: "saved", seconds: record.seconds};
-    if (record?.pending) return {status: "uncertain", seconds: record.pending.timeSeconds, locked: true};
-    return {status: "ready"};
-  }
-  if (!Number.isSafeInteger(message.seconds) || message.seconds < 1 ||
-      typeof message.title !== "string" || !message.title.trim() || message.title.length > 512) {
-    return {status: "invalid"};
-  }
-  const pending = save(key, date, message, account).finally(() => busy.delete(key));
-  busy.set(key, pending);
-  return pending;
-}
-
-
-function sendMessage(message) {
-  return handle(message);
-}
-
-for (const key of GM_listValues()) {
-  if (key.startsWith("log/") && !key.startsWith("log/" + localDay() + "/")) GM_deleteValue(key);
-  if (key.startsWith("request/") && GM_getValue(key)?.expires < Date.now()) GM_deleteValue(key);
-}
-function mount() {
-(() => {
+function mountYouTube(sendMessage, onChanges) {
   "use strict";
   const progress = "https://app.dreaming.com/spanish/progress/time-outside";
   const errors = {
-    setup: "On app.dreaming.com, open Violentmonkey and select “Use this Dreaming account”. Then reload YouTube.",
+    connect: "On app.dreaming.com, open Violentmonkey and select “Use this Dreaming account”. Then reload YouTube.",
     account: "A different Dreaming account is signed in. Switch accounts and try again.",
-    signin: "Sign in to Dreaming in this Firefox profile, then try again.",
+    signin: "Sign in to Dreaming in this browser profile, then try again.",
     unavailable: "Couldn’t reach Dreaming. Check your connection and site permissions.",
     uncertain: "Save unconfirmed. Check your log or retry the same entry.",
     invalid: "Dreaming couldn’t accept this entry. Check the duration.",
@@ -238,12 +266,8 @@ function mount() {
     .row,.pill,.editor,button,a{display:flex;align-items:center}
     .editor{flex-wrap:wrap;gap:8px}
     .row button,.row a{min-height:var(--height,40px)}
-    :host([data-size="short"]) .pill button{padding:0 10px;gap:6px}
-    :host([data-size="small"]) .pill button{padding:0 10px}
-    :host([data-size="small"]) .pill button:first-child span{display:none}
-    :host([data-size="tiny"]) .pill button{padding:0 9px}
-    :host([data-size="tiny"]) .pill span,:host([data-size="tiny"]) .duration{display:none}
-    :host([data-size="tiny"]) .done{padding:0 10px}
+    :host(:not([data-size="full"])) .pill button{padding:0 10px}
+    :host([data-size="tiny"]) .pill button,:host([data-size="tiny"]) .done{padding:0 7px}
     .pill .duration{font-variant-numeric:tabular-nums}
     .pill button:disabled{opacity:.78}
     .panel{position:fixed;inset:auto;margin:0;width:min(272px,calc(100vw - 20px));
@@ -263,9 +287,6 @@ function mount() {
     .pill button:disabled{cursor:default}
     .pill button+button{position:relative;font-variant-numeric:tabular-nums;padding-left:13px}
     .pill button+button:before{position:absolute;left:0;content:"";height:17px;width:1px;background:#fff6}
-    .pill button+button:after{content:"";width:6px;height:6px;border:solid white;
-      border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
-    .pill button[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
     button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #3e9ffc;outline-offset:2px}
     .editor button,a{background:var(--light);font-size:13px;min-height:32px}
     .editor button:hover,a:hover{background:var(--hover)}
@@ -274,25 +295,14 @@ function mount() {
       border:1px solid var(--muted);border-radius:9px;font-variant-numeric:tabular-nums}
     .editor span,.message{font-size:13px;color:var(--muted)}
     .done{color:var(--ok);background:var(--ok-bg);min-height:36px;font-size:14px}
-    .done:hover{background:var(--ok-bg);text-decoration:underline}
-    svg{flex:none}
+    .done:hover{text-decoration:underline}
+    .done.queued,.done.queued:hover{background:var(--light);color:var(--ink)}
   `);
   const row = make("div", root);
   row.className = "row";
   const pill = make("div", row);
   pill.className = "pill";
   const log = make("button", pill);
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("width", "19");
-  svg.setAttribute("height", "19");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(svg.namespaceURI, "path");
-  path.setAttribute("fill", "#ffda86");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("d", "M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22 M12 3.4a8.6 8.6 0 1 0 0 17.2 8.6 8.6 0 1 0 0-17.2 M10 7.5v9l7-4.5z");
-  svg.append(path);
-  log.append(svg);
   const label = make("span", log, "Log to Dreaming Spanish");
   const edit = make("button", pill);
   edit.title = "Change time to log";
@@ -310,7 +320,7 @@ function mount() {
   const message = make("div", panel);
   message.className = "message";
   message.setAttribute("role", "status");
-  const help = make("a", panel, "Open Dreaming ↗");
+  const help = make("a", panel, "Open Dreaming");
   help.href = progress;
   help.target = "_blank";
   help.rel = "noopener noreferrer";
@@ -331,6 +341,64 @@ function mount() {
     return (s >= 3600 ? Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60)
       : Math.floor(s / 60)) + ":" + pad(s % 60);
   }
+
+  // Keep the badge out of the title's textContent, which is sent when logging.
+  const badge = document.createElement("span");
+  badge.id = "dreaming-spanish-progress";
+  badge.style.cssText = "display:inline-block;vertical-align:middle;margin-inline-end:7px;line-height:0";
+  const badgeRoot = badge.attachShadow({mode: "closed"});
+  make("style", badgeRoot, `
+    .today{display:inline-block;padding:4px 9px;border-radius:20px;background:#fff2db;color:#533821;
+      direction:ltr;white-space:nowrap;font:600 12px/14px Roboto,Arial,sans-serif;
+      font-variant-numeric:tabular-nums;letter-spacing:normal}
+    :host([data-dark]) .today{background:#462e21;color:#ffead1}
+    .today.complete{background:#e0f4e9;color:#18583e}
+    :host([data-dark]) .today.complete{background:#153e30;color:#bef3d6}
+  `);
+  const today = make("span", badgeRoot);
+  today.className = "today";
+  today.setAttribute("role", "status");
+
+  let daily;
+  function showBadge(title) {
+    if (!title || !daily.ready) return badge.remove();
+    badge.toggleAttribute("data-dark", document.documentElement.hasAttribute("dark"));
+    if (title.firstChild !== badge) title.prepend(badge);
+  }
+  function setProgress(result) {
+    daily.pending = null;
+    const {seconds, goal} = result || {};
+    daily.ready = Number.isFinite(seconds) && Number.isFinite(goal);
+    if (!daily.ready) return badge.remove();
+    const elapsed = format(Math.floor(seconds));
+    const target = goal % 60 ? format(goal) : goal / 60 + "m";
+    today.textContent = elapsed + (goal ? " / " + target : "");
+    today.title = "Dreaming Spanish today · " + elapsed + (goal ? " of " + target : " · No daily goal set");
+    today.setAttribute("aria-label", today.title);
+    if (result.checkedAt) today.title += " · Synced " + new Date(result.checkedAt).toLocaleTimeString();
+    today.classList.toggle("complete", goal > 0 && seconds >= goal);
+    showBadge(metadata()?.titleNode);
+  }
+  function refreshBadge(data, cachedOnly = false) {
+    const now = new Date();
+    if (now.getHours() < 4) now.setDate(now.getDate() - 1);
+    const day = now.toDateString();
+    if (daily?.day !== day) daily = {day};
+    showBadge(data?.titleNode);
+    if (!data?.titleNode || document.hidden) {
+      daily.videoId = null;
+      return;
+    }
+    // Re-read the local snapshot on navigation or tab return.
+    if (daily.videoId === data.id) return;
+    daily.videoId = data.id;
+    if (daily.pending) return;
+    const request = daily.pending = sendMessage({action: "watchProgress", videoId: data.id, cachedOnly});
+    request.catch(() => null).then(result => {
+      if (daily.pending === request) setProgress(result);
+    });
+  }
+
   function placePanel() {
     if (!panel.matches(":popover-open")) return;
     const rect = host.getBoundingClientRect();
@@ -373,33 +441,39 @@ function mount() {
     const siblings = [...toolbar.children].filter(el => el !== host);
     if (renderer) siblings.push(...[...renderer.children].filter(el => el !== toolbar && !el.contains(toolbar)));
     const room = menu.clientWidth - siblings.reduce((sum, el) => sum + widthOf(el), 0) - 8;
-    const text = state.status === "sending" ? "Logging…" : state.locked ? "Retry Dreaming Spanish" : "Log to Dreaming Spanish";
-    const shortWidth = duration.textContent.length > 5 ? 184 : 163;
-    const size = room >= 315 ? "full" : room >= shortWidth ? "short" : room >= 121 ? "small" : "tiny";
+    const setup = state.status === "setup";
+    const text = setup ? "Set up Dreaming Spanish" : state.status === "sending" ? "Logging…" : state.locked ? "Retry Dreaming Spanish" : "Log to Dreaming Spanish";
+    const time = format(state.custom || defaultSeconds(state.length));
+    const extra = time.length > 5 ? 20 : 0;
+    const size = room >= 265 + extra ? "full" : room >= 145 + extra ? "short" : "tiny";
     host.dataset.size = size;
-    label.textContent = size === "full" ? text : state.status === "sending" ? "Logging…" : state.locked ? "Retry" : "Log to DS";
-    log.setAttribute("aria-label", text + " · " + duration.textContent);
-    link.textContent = size === "tiny" ? "✓" : size === "small" ? "✓ " + duration.textContent :
-      "✓ Logged " + duration.textContent;
+    const compact = setup ? "Set up" : state.status === "sending" ? "Logging…" : state.locked ? "Retry" : "Log";
+    label.textContent = size === "full" ? text : size === "short" && compact === "Log" ? "Log to DS" : compact;
+    duration.textContent = size === "tiny" ? "Edit" : time;
+    log.setAttribute("aria-label", setup ? text : text + " · " + time);
+    const receipt = state.status === "queued" ? "Queued" : "Logged";
+    link.textContent = size === "tiny" ? receipt : receipt + " " + time;
     placePanel();
   }
   function render() {
     const {status, locked, length, custom, reason} = state;
     const seconds = custom || defaultSeconds(length);
-    const done = status === "saved";
+    const queued = status === "queued";
+    const done = queued || status === "saved";
     const waiting = status === "checking" || status === "sending";
     const error = errors[status];
     pill.hidden = done;
-    log.disabled = waiting || !!reason;
+    const setup = status === "setup";
+    log.disabled = waiting || (!setup && !!reason);
 
-    log.title = reason || "Log " + format(seconds) + " to Dreaming Spanish today";
-    edit.hidden = !seconds || locked || waiting;
-    duration.textContent = format(seconds);
+    log.title = setup ? "Set up Dreaming Spanish" : reason || "Log " + format(seconds) + " to Dreaming Spanish today";
+    edit.hidden = setup || !seconds || locked || waiting;
     full.textContent = "Exact length · " + format(length);
     edit.setAttribute("aria-label", "Change time to log, currently " + format(seconds));
     link.hidden = !done;
-    link.className = done ? "done" : "";
-    link.title = "Logged " + format(seconds) + " to Dreaming Spanish · Open progress";
+    link.className = queued ? "done queued" : "done";
+    link.title = queued ? "Queued " + format(seconds) + " · Syncs when you open Dreaming Spanish with your connected account" :
+      "Logged " + format(seconds) + " to Dreaming Spanish · Open progress";
     link.setAttribute("aria-label", link.title);
     message.textContent = done || waiting ? "" : error || reason || "";
     if (done || waiting || reason || locked || error) closeEditor();
@@ -421,7 +495,8 @@ function mount() {
     const below = watch.querySelector("#below") || watch.querySelector("#primary-inner");
     if (!below) return;
     const info = below.querySelector("ytd-watch-metadata") || below;
-    const title = (info.querySelector("h1")?.textContent || "").trim();
+    const titleNode = info.querySelector("h1");
+    const title = (titleNode?.textContent || "").trim();
     const player = watch.querySelector("#movie_player");
     const video = player?.querySelector("video.html5-main-video, video.video-stream") ||
       watch.querySelector("#player video");
@@ -433,14 +508,14 @@ function mount() {
     const toolbar = info.querySelector("#top-level-buttons-computed");
     const before = toolbar?.querySelector("segmented-like-dislike-button-view-model, ytd-segmented-like-dislike-button-renderer")
       || toolbar?.querySelector(":scope > :not(#dreaming-spanish-logger)");
-    if (!before) return;
-    return {id, title, length, reason, parent: before.parentNode, before, video};
+    return {id, titleNode, title, length, reason, parent: before?.parentNode, before, video};
   }
 
   async function refresh() {
     host.toggleAttribute("data-dark", document.documentElement.hasAttribute("dark"));
     const data = metadata();
-    if (!data) {
+    refreshBadge(data);
+    if (!data?.before) {
       resize.disconnect();
       menu = null;
       host.remove();
@@ -477,6 +552,14 @@ function mount() {
       render();
     }
   }
+  async function receiptChanged() {
+    const request = state;
+    if (request?.status !== "queued") return;
+    const result = await sendMessage({action: "status", videoId: request.id}).catch(() => null);
+    if (state !== request || !result || result.status === "queued") return;
+    Object.assign(state, result, {locked: result.locked, custom: result.seconds});
+    render();
+  }
   function setTime(seconds) {
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > state.length) {
       hint.textContent = "Enter 0:01 to " + format(state.length) + " (mm:ss or h:mm:ss).";
@@ -489,7 +572,7 @@ function mount() {
   }
   edit.onclick = () => {
     if (!editor.hidden) return closeEditor();
-    heading.textContent = "Dreaming Spanish · " + duration.textContent;
+    heading.textContent = "Dreaming Spanish · " + format(state.custom || defaultSeconds(state.length));
     help.hidden = true;
     message.textContent = "";
     editor.hidden = false;
@@ -519,7 +602,11 @@ function mount() {
     if (event.key === "Enter" && event.target === input) apply.click();
   });
   log.onclick = async event => {
-    if (!event.isTrusted || !host.isConnected || log.disabled || !state || state.status === "saved") return;
+    if (!event.isTrusted || !host.isConnected || log.disabled || !state || state.status === "saved" || state.status === "queued") return;
+    if (state.status === "setup") {
+      await sendMessage({action: "setup", videoId: state.id});
+      return;
+    }
     const data = metadata();
     if (data?.id !== state.id || data.reason || state.day !== new Date().toDateString() ||
         data.length !== state.length || state.custom > data.length) return refresh();
@@ -539,15 +626,88 @@ function mount() {
       state.locked = true;
     }
     render();
+    // A fast save may have finished before the enqueue response arrived.
+    if (state.status === "queued") receiptChanged();
   };
-  for (const event of ["yt-navigate-finish", "yt-page-data-updated", "loadedmetadata", "durationchange"]) {
+  for (const event of ["yt-navigate-finish", "yt-page-data-updated", "loadedmetadata", "durationchange", "visibilitychange"]) {
     document.addEventListener(event, refresh, true);
   }
+  // Re-check receipts for the new account without reloading the YouTube tab.
+  onChanges?.(() => {
+    daily = null;
+    state = null;
+    refresh();
+  }, () => {
+    daily.videoId = daily.pending = null;
+    refreshBadge(metadata(), true);
+  }, receiptChanged);
   // YouTube can replace its metadata subtree without navigating.
   setInterval(refresh, 1500);
   refresh();
-})();
+}
 
+const logger = createLogger({
+  get: key => GM_getValue(key),
+  keys: () => GM_listValues(),
+  remove: key => GM_deleteValue(key),
+  set(key, value) {
+    GM_setValue(key, value);
+    // Violentmonkey listeners subscribe to exact keys. Notify other tabs
+    // without copying any account or video details into the notification.
+    if (key.startsWith("log/")) GM_setValue(value.queued ? "enqueue" : "receipt", crypto.randomUUID());
+  }
+});
+
+if (location.origin === "https://app.dreaming.com") {
+  let sync;
+  function startSync() {
+    if (sync || !GM_getValue("account")) return;
+    sync = watchDreaming(async today => {
+      GM_setValue("today", today);
+      if (today.account) await logger.flush();
+    });
+    GM_addValueChangeListener("refresh", sync);
+    GM_addValueChangeListener("enqueue", logger.flush);
+    if (document.hidden) logger.flush();
+  }
+  startSync();
+  GM_addValueChangeListener("account", startSync);
+  GM_registerMenuCommand("Use this Dreaming account", async () => {
+    const today = await readProgress();
+    if (!today.account) {
+      alert("Couldn’t read your Dreaming account. Sign in and try again.");
+      return;
+    }
+    GM_setValue("today", today);
+    GM_setValue("account", today.account);
+    startSync();
+    await sync();
+    alert("Dreaming account connected.");
+  });
+  return;
+}
+if (location.origin !== "https://www.youtube.com") return;
+
+async function handle(message) {
+  const account = GM_getValue("account");
+  if (message.action === "watchProgress") {
+    if (!account) return "setup";
+    const cached = currentProgress(GM_getValue("today"), account);
+    if (!message.cachedOnly && (!cached?.checkedAt || Date.now() - cached.checkedAt >= 60000))
+      GM_setValue("refresh", Date.now());
+    return cached;
+  }
+  if (!account) return {status: message.action === "status" ? "ready" : "connect"};
+  return logger.handle(message, account);
+}
+
+logger.prune().catch(() => {});
+function mount() {
+  mountYouTube(handle, (refresh, progressChanged, receiptChanged) => {
+    GM_addValueChangeListener("account", refresh);
+    GM_addValueChangeListener("today", progressChanged);
+    GM_addValueChangeListener("receipt", receiptChanged);
+  });
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, {once:true});
 else mount();
