@@ -31,31 +31,55 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ### Overall progression
 
-<p align="center">
-  <img src="docs/screenshots/progress-before.png" width="49%" align="top" alt="Total input time of 149 hrs and 1 hr to level 3">
-  <img src="docs/screenshots/progress-after.png" width="49%" align="top" alt="Total input time of 149h 25m and 35m to level 3">
-</p>
+<table>
+  <tr>
+    <th>Before</th>
+    <th>After</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/screenshots/progress-before.png" width="373" alt="Total input time of 149 hrs and 1 hr to level 3"></td>
+    <td valign="top"><img src="docs/screenshots/progress-after.png" width="373" alt="Total input time of 149h 25m and 35m to level 3"></td>
+  </tr>
+</table>
 
 ### Activity calendar
 
-<p align="center">
-  <img src="docs/screenshots/calendar-before.png" width="47%" align="top" alt="Connected calendar days with watch time in minutes, including 115m on December 1">
-  <img src="docs/screenshots/calendar-after.png" width="51%" align="top" alt="Separate calendar days showing 2h on December 9, 35m on December 10 and 0m on December 11">
-</p>
+<table>
+  <tr>
+    <th>Before</th>
+    <th>After</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/screenshots/calendar-before.png" width="360" alt="Connected calendar days with watch time in minutes, including 115m on December 1"></td>
+    <td valign="top"><img src="docs/screenshots/calendar-after.png" width="386" alt="Separate calendar days showing 2h on December 9, 35m on December 10 and 0m on December 11"></td>
+  </tr>
+</table>
 
 ### Badges page
 
-<p align="center">
-  <img src="docs/screenshots/badges-before.png" width="54%" align="top" alt="Original badges page showing series, countries, teachers, and challenges">
-  <img src="docs/screenshots/badges-after.png" width="44%" align="top" alt="Badges page with progress bars, counts, completion marks, and challenge goals">
-</p>
+<table>
+  <tr>
+    <th>Before</th>
+    <th>After</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/screenshots/badges-before.png" width="414" alt="Original badges page showing series, countries, teachers, and challenges"></td>
+    <td valign="top"><img src="docs/screenshots/badges-after.png" width="333" alt="Badges page with progress bars, counts, completion marks, and challenge goals"></td>
+  </tr>
+</table>
 
 ### Series view in Badges
 
-<p align="center">
-  <img src="docs/screenshots/series-before.png" width="49%" align="top" alt="Locked In the Flow badge with a goal of 10 Intermediate series">
-  <img src="docs/screenshots/series.png" width="49%" align="top" alt="In the Flow badge showing 8 of 10 Intermediate series completed and suggestions ranked by time left">
-</p>
+<table>
+  <tr>
+    <th>Before</th>
+    <th>After</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/screenshots/series-before.png" width="373" alt="Locked In the Flow badge with a goal of 10 Intermediate series"></td>
+    <td valign="top"><img src="docs/screenshots/series.png" width="373" alt="In the Flow badge showing 8 of 10 Intermediate series completed and suggestions ranked by time left"></td>
+  </tr>
+</table>
 
 ### Theater mode
 
