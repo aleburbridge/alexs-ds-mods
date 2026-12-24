@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - userscripts/**
+      - extension/cache.js
       - extension/achievements.js
       - extension/theater.js
       - extension/daily.js
@@ -32,6 +33,7 @@ jobs:
       - name: Test and build
         run: |
           node tests/tracker.cjs
+          node tests/cache.cjs
           python3 build.py --userscripts
           node tests/logger.cjs
           for file in dist/userscripts/*.user.js; do
@@ -47,8 +49,8 @@ jobs:
             revision=$(git rev-list --full-history --count HEAD -- build.py .github/workflows/userscripts.yml "$@")
             sed -i.bak "/^\/\/ @version /s/$/.$revision/" "$file"
           }
-          version_script tracker userscripts/tracker.header.js extension/achievements.js extension/theater.js
-          version_script logger userscripts/logger.header.js userscripts/logger.js extension/daily.js extension/logs.js extension/video-page.js extension/video-logger.js
+          version_script tracker userscripts/tracker.header.js extension/cache.js extension/achievements.js extension/theater.js
+          version_script logger userscripts/logger.header.js userscripts/logger.js extension/cache.js extension/daily.js extension/logs.js extension/video-page.js extension/video-logger.js
 
           branch=codex/userscripts
           if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then

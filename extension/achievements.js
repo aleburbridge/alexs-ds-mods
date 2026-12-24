@@ -555,19 +555,80 @@
       desc.after(el);
     }
   }
+  // Retain successful reads across React remounts and in-page navigation.
+  // Never persist the library, profile or watch history to disk.
+  let cache, historyChangedAt = 0, totalsChangedAt = 0;
+  const historyPath = "/api/watchedVideo?language=es";
+  const seriesPath = "/api/series?language=es&includeUnpublished=true";
+  const catalogPath = "/videos/prod/es.json";
+
+  function loggerProfile() {
+    return new Promise(resolve => {
+      function finish(value) {
+        clearTimeout(timer);
+        document.removeEventListener("dsp-display-profile", receive);
+        resolve(value);
+      }
+      function receive(event) {
+        try { finish(JSON.parse(event.detail)); } catch { finish(null); }
+      }
+      const timer = setTimeout(() => finish(null), 15000);
+      document.addEventListener("dsp-display-profile", receive);
+      if (document.dispatchEvent(new Event("dsp-read-profile", {cancelable: true}))) finish(null);
+    });
+  }
+
   async function load(state, token) {
     const {controller, id} = state;
-    async function read(path, auth = true) {
+    if (cache?.token !== token) cache = {token, reads: new Map()};
+    const {reads} = cache;
+    const native = await dreamingCache(token);
+    if (state !== current || token !== localStorage.getItem("token")) {
+      if (state === current) { clear(); schedule(); }
+      return;
+    }
+    async function read(path, lifetime, fromPage, auth = true) {
+      const hit = reads.get(path);
+      if (hit && Date.now() - hit.time < lifetime &&
+          !(path === catalogPath && Date.parse(hit.data.nextPublicationTime) <= Date.now())) return hit.data;
+      const cached = fromPage?.();
+      if (cached) {
+        reads.set(path, cached);
+        return cached.data;
+      }
       const response = await fetch(origin + path, {
         headers: auth ? {Authorization:"Bearer " + token} : {},
         cache: auth ? "no-store" : "default", redirect:"error",
         signal:AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
       });
       if (!response.ok) throw new Error("Dreaming data unavailable");
-      return response.json();
+      const data = await response.json();
+      if (lifetime && !controller.signal.aborted) reads.set(path, {time: Date.now(), data});
+      return data;
     }
     try {
-      const {user} = await read("/api/user?timezone=" + (-new Date().getTimezoneOffset()/60));
+      const hit = reads.get("user");
+      let cached = native?.user(state.total ? "progress" : "identity", state.total ? totalsChangedAt : 0);
+      if (cached && state.total) {
+        // A direct log can leave the app's cumulative total behind, even across reloads.
+        if (dreamingCache.lastLogAt) {
+          if (cached.time <= await dreamingCache.lastLogAt()) cached = null;
+        } else if (!document.dispatchEvent(new CustomEvent("dsp-check-total", {
+          detail: String(cached.time), cancelable: true
+        }))) cached = null;
+      }
+      let user = hit && Date.now() - hit.time < 5000 ? hit.data : cached?.data;
+      if (user && id && id !== "me" && id !== user.userId && !user.username) user = null;
+      if (!user) {
+        user = typeof dreamingUser === "function" ? await dreamingUser(token) : await loggerProfile();
+        if (state !== current || token !== localStorage.getItem("token")) return;
+        if (!user?.userId) {
+          const path = "/api/user?timezone=" + (-new Date().getTimezoneOffset()/60);
+          user = (await read(path, 0)).user;
+        }
+        if (state !== current || token !== localStorage.getItem("token")) return;
+        reads.set("user", {time: Date.now(), data: user});
+      }
       if (state.total) {
         const times = progressTimes(user, state.target);
         if (times && state === current && token === localStorage.getItem("token")) {
@@ -579,18 +640,24 @@
       if (!user?.userId || (id !== "me" && id !== user.userId &&
           id.toLowerCase() !== user.username?.toLowerCase())) return;
       const query = new URLSearchParams({id:id === "me" ? user.userId : id, language:"es"});
-      const profile = await read("/api/userProfile?" + query);
+      const profile = await read("/api/userProfile?" + query, 60000,
+        () => native?.profile(user.userId, id, historyChangedAt,
+          [...document.querySelectorAll(badge)].map(link => link.pathname.split("/").filter(Boolean).pop())));
       if (user.userId !== profile.userId || !Array.isArray(profile.achievements)) return;
       let stats;
       try {
         // Omitting "since" requests the full library, including older completions.
         const data = await Promise.all([
-          read("/videos/prod/es.json", false),
-          read("/api/watchedVideo?language=es"),
-          read("/api/series?language=es&includeUnpublished=true").catch(() => null)
+          read(catalogPath, 30 * 60000, () => native?.catalog(), false),
+          read(historyPath, 5 * 60000, () => native?.history(user.userId, historyChangedAt)),
+          read(seriesPath, 30 * 60000, () => native?.series(user.userId)).catch(() => null)
         ]);
         stats = summarize(...data);
       } catch {
+        // Retry must not reuse malformed or incremental responses.
+        reads.delete(historyPath);
+        reads.delete(catalogPath);
+        reads.delete(seriesPath);
         state.partial = true;
       }
       const earnedTeachers = Math.max(0, ...profile.achievements
@@ -656,8 +723,37 @@
   document.head.append(style);
   new MutationObserver(schedule).observe(document.body, {childList:true, subtree:true});
   window.addEventListener("popstate", schedule);
+  function invalidateHistory() {
+    historyChangedAt = totalsChangedAt = Date.now();
+    if (!cache) return;
+    // Replace the map so an older in-flight read cannot repopulate it.
+    cache.reads = new Map([...cache.reads].filter(([key]) => key === catalogPath || key === seriesPath));
+    if (current) current.time = 0;
+  }
+  // A watch in another tab changes the same account's badges. Exchange
+  // only an invalidation notice, never profile or playback data.
+  const activity = typeof BroadcastChannel === "function" && new BroadcastChannel("alexs-ds-mods/activity");
+  if (activity) activity.onmessage = invalidateHistory;
+  function watched() {
+    invalidateHistory();
+    if (activity) activity.postMessage("watched");
+  }
+  document.addEventListener("pause", watched, true);
+  if (typeof PerformanceObserver !== "undefined") {
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        // Dreaming reads history with a language query and saves playback
+        // to the bare endpoint. Don't invalidate on our own GET.
+        if (entry.name === origin + "/api/watchedVideo") watched();
+        if (entry.name === origin + "/api/externalTime?language=es") {
+          totalsChangedAt = Date.now();
+          cache?.reads.delete("user");
+        }
+      }
+    }).observe({type: "resource"});
+  }
   window.addEventListener("storage", event => {
-    if (event.key === "token" || event.key === null) { clear(); schedule(); }
+    if (event.key === "token" || event.key === null) { cache = null; clear(); schedule(); }
   });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && current && Date.now() - current.time > (current.total ? 5000 : 60000)) {

@@ -21,23 +21,6 @@ async function digest(text) {
   return Array.from(new Uint8Array(data), x => x.toString(16).padStart(2, "0")).join("");
 }
 
-// Injected only for an explicit lookup from the extension settings.
-async function lookupOnDreaming() {
-  const origin = "https://app.dreaming.com";
-  if (location.origin !== origin) return "unavailable";
-  const token = localStorage.getItem("token");
-  if (!token) return "signin";
-  const zone = -new Date().getTimezoneOffset() / 60;
-  const profile = await fetch(origin + "/api/user?timezone=" + zone, {
-    headers: {Authorization: "Bearer " + token},
-    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000)
-  });
-  if ([401, 403].includes(profile.status)) return "signin";
-  if (!profile.ok) return "unavailable";
-  const id = (await profile.json())?.user?.userId;
-  return /^[a-f0-9]{24}$/i.test(id) ? {userId: id.toLowerCase()} : "unavailable";
-}
-
 async function handle(message, videoUrl) {
   const {account} = await api.storage.local.get("account");
   if (message.action === "watchProgress") return loadProgress(account, message.cachedOnly);
@@ -51,7 +34,7 @@ async function handle(message, videoUrl) {
 function routeMessage(message, sender) {
   if (sender.id !== api.runtime.id) return;
   if (sender.url === api.runtime.getURL("options.html")) {
-    if (message?.action === "lookup") return lookupAccount(lookupOnDreaming);
+    if (message?.action === "lookup") return lookupAccount();
     if (message?.action === "configure" && typeof message.userId === "string" &&
         /^[a-f0-9]{24}$/.test(message.userId)) {
       return digest(message.userId).then(async account => {

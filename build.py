@@ -18,6 +18,7 @@ TRACKER = "Dreaming Spanish Achievement Progress.user.js"
 def logger_script():
     return b"\n".join(path.read_bytes() for path in (
         USERSCRIPTS / "logger.header.js",
+        EXTENSION / "cache.js",
         EXTENSION / "daily.js",
         EXTENSION / "logs.js",
         EXTENSION / "video-page.js",
@@ -29,6 +30,7 @@ def logger_script():
 def tracker_script():
     return b"\n".join(path.read_bytes() for path in (
         USERSCRIPTS / "tracker.header.js",
+        EXTENSION / "cache.js",
         EXTENSION / "achievements.js",
         EXTENSION / "theater.js",
     ))
@@ -43,7 +45,7 @@ def build_userscripts():
 
 
 def package_extension(archive, chrome):
-    for name in ("icon.svg", "daily.js", "sync.js"):
+    for name in ("icon.svg", "cache.js", "daily.js", "sync.js"):
         archive.write(EXTENSION / name, name)
     if chrome:
         manifest = json.loads((EXTENSION / "manifest.json").read_text(encoding="utf-8"))

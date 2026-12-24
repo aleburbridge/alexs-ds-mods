@@ -7,6 +7,7 @@ const { chromium } = require("playwright");
 
 const extension = path.resolve(__dirname, "../dist/chrome");
 const userId = "a".repeat(24);
+const session = "mock." + Buffer.from(JSON.stringify({id:userId})).toString("base64url") + ".session";
 const dreaming = "https://app.dreaming.com";
 const video = "https://www.youtube.com/watch?v=sampleVideo";
 const patreon = "https://www.patreon.com/Example/posts/spanish-video-123456789";
@@ -39,6 +40,8 @@ async function test() {
   context.setDefaultTimeout(6000);
   try {
     const posts = [];
+    const reads = [];
+    function count(path) { return reads.filter(read => read === path).length; }
     await context.route("https://**/*", route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -57,14 +60,17 @@ async function test() {
         return route.fulfill({contentType: "audio/wav", body: audio()});
       }
       if (url.origin !== dreaming) return route.abort();
-      if (responses[url.pathname]) return route.fulfill({json: responses[url.pathname]});
+      if (responses[url.pathname]) {
+        reads.push(url.pathname);
+        return route.fulfill({json: responses[url.pathname]});
+      }
       if (url.pathname === "/api/externalTime" && request.method() === "POST") {
         posts.push(request.postDataJSON());
         responses["/api/dayWatchedTime"].dayWatchedTime.timeSeconds += posts.at(-1).timeSeconds;
         return route.fulfill({status: 204});
       }
       return route.fulfill({contentType: "text/html", body: `
-        <script>localStorage.setItem("token", "test-session")</script>
+        <script>localStorage.setItem("token", "${session}")</script>
         <div data-testid="your-activity-card">
           <div data-testid="your-activity-calendar">
             <div role="gridcell"><div role="button"><span>1<span>120m</span></span></div></div>
@@ -122,9 +128,12 @@ async function test() {
     const days = ds.getByTestId("your-activity-calendar").locator('[role="button"] > span');
     assert.deepEqual(await days.evaluateAll(spans =>
       spans.map(day => getComputedStyle(day, "::after").content)), ["none", '"0m"', "none"]);
+    assert.equal(count("/api/user"), 1, "The daily badge and Progress should share a profile");
+    assert.equal(count("/api/dayWatchedTime"), 1);
     // Dreaming can redraw just the projection without replacing the total.
     await ds.getByText("48h 58m").evaluate(el => el.firstChild.data = "49 hrs");
     await ds.getByText("48h 58m").waitFor();
+    assert.equal(count("/api/user"), 1, "A React redraw should reuse the profile");
     await ds.evaluate(() => {
       history.pushState({}, "", "/spanish/watch");
       dispatchEvent(new PopStateEvent("popstate"));
@@ -133,6 +142,27 @@ async function test() {
     await ds.getByText("49 hrs").waitFor();
     await ds.goto(dreaming + "/spanish/user/me/achievements");
     await ds.locator(".dsp-meter").getByText("1 / 10").waitFor();
+    assert.equal(count("/api/user"), 2);
+    async function revisitBadges(expected) {
+      await ds.evaluate(() => {
+        history.pushState({}, "", "/spanish/watch");
+        dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await ds.locator(".dsp-meter").waitFor({state: "detached"});
+      await ds.evaluate(() => {
+        history.back();
+      });
+      await ds.locator(".dsp-meter").getByText(expected).waitFor();
+    }
+    await revisitBadges("1 / 10");
+    assert.equal(count("/api/watchedVideo"), 1);
+    assert.equal(count("/api/userProfile"), 1);
+    responses["/api/watchedVideo"].watchedVideos[0].watched = false;
+    await ds.evaluate(() => document.dispatchEvent(new Event("pause")));
+    await revisitBadges("0 / 10");
+    assert.equal(count("/api/watchedVideo"), 2);
+    assert.equal(count("/api/series"), 1);
+    assert.equal(count("/videos/prod/es.json"), 1);
     await ds.goto(dreaming + "/spanish/watch");
     await ds.getByRole("button", {name: "Theater mode"}).click();
     await ds.locator(".ds-watch-page.dsp-wide").waitFor();
@@ -242,6 +272,83 @@ async function test() {
     assert.equal(await logger.count(), 0);
     assert.equal(posts.length, 3);
     assert.equal(opened, 1);
+    // Populate the site's origin in the page world. Test the packaged
+    // content scripts against real IndexedDB across full document loads.
+    await reopened.bringToFront();
+    assert.equal(await reopened.evaluate(async () =>
+      (await indexedDB.databases()).some(db => db.name === "react_query_offline_db")), false);
+    async function seedCache(partial = false) {
+      await reopened.evaluate(({userId, partial}) => new Promise((resolve,reject) => {
+        const now = Date.now();
+        const date = new Date(now);
+        if (date.getHours() < 4) date.setDate(date.getDate()-1);
+        const day = [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),
+          String(date.getDate()).padStart(2,"0")].join("-");
+        const queries = [];
+        function add(queryKey,data,age = 0) {
+          queries.push({queryKey,state:{data,status:"success",dataUpdatedAt:now-age}});
+        }
+        add(["userState"], {userId, cumulativeWatchTimes:{es:7200}, dailyGoals:{es:3600},
+          externalTimeSummary:{es:{timeSeconds:300}}});
+        add(["dayWatchedTimeState", day, "es"], {date:day,timeSeconds:1234}, partial ? 61000 : 0);
+        add(["userProfileState",userId,"es"], {userId,achievements:[{slug:"beginner",type:"SERIES_BEGINNER"}]});
+        add(["videosState","es"], {videos:[{_id:"episode",duration:60,seriesId:1,level:"beginner",guides:["Ana"]}],
+          guidesDictionary:{Ana:{name:"Ana",country:"Spain"}}});
+        add(["seriesState","es"], {series:[{_id:1,title:"Sample",level:"beginner",numberOfEpisodes:1}]});
+        add(["watchedVideosState","es"], {episode:{videoId:"episode",watched:true}});
+        if (!partial) add(["watchedVideosSyncedAtState","es"], new Date(now).toISOString());
+        const request = indexedDB.open("react_query_offline_db",1);
+        request.onupgradeneeded = () => request.result.createObjectStore("queries",{autoIncrement:true});
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("queries","readwrite");
+          tx.objectStore("queries").put({buster:"v8",_id:1,timestamp:now,state:{queries}},1);
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onabort = () => reject(tx.error);
+        };
+      }), {userId,partial});
+    }
+    async function waitForSeconds(seconds) {
+      const deadline = Date.now() + 6000;
+      do {
+        const actual = await options.evaluate(async () => (await chrome.storage.local.get("today")).today?.seconds);
+        if (actual === seconds) return;
+        await delay(25);
+      } while (Date.now() < deadline);
+      assert.fail("Missing synced total: " + seconds);
+    }
+    await seedCache();
+    reads.length = 0;
+    await reopened.goto(dreaming + "/spanish/progress");
+    await reopened.getByText("2h 5m").waitFor();
+    await waitForSeconds(1234);
+    await reopened.goto(dreaming + "/spanish/user/me/achievements");
+    await reopened.locator(".dsp-meter").getByText("1 / 10").waitFor();
+    assert.deepEqual(reads, [], "Warm native cache should cover progress and badges");
+    await seedCache(true);
+    await reopened.reload();
+    await reopened.locator(".dsp-meter").getByText("0 / 10").waitFor();
+    await waitForSeconds(responses["/api/dayWatchedTime"].dayWatchedTime.timeSeconds);
+    assert.deepEqual(reads.sort(), ["/api/dayWatchedTime","/api/watchedVideo"]);
+    // A fresh native snapshot must never authorize a write or overwrite
+    // its server-confirmed result, even if the tab reloads right away.
+    await seedCache();
+    reads.length = 0;
+    const loggedSeconds = responses["/api/dayWatchedTime"].dayWatchedTime.timeSeconds + 42;
+    await options.evaluate(async () => {
+      const {account} = await chrome.storage.local.get("account");
+      await chrome.storage.local.set({"log/cache-test":{account,queued:true,pending:{timeSeconds:42}}});
+    });
+    await waitForSeconds(loggedSeconds);
+    assert.equal(posts.length,4);
+    assert.deepEqual(reads,["/api/user","/api/dayWatchedTime"]);
+    await options.evaluate(() => chrome.storage.local.remove("today"));
+    await reopened.goto(dreaming + "/spanish/progress");
+    await reopened.getByText("1h 2m").waitFor();
+    await waitForSeconds(loggedSeconds);
+    assert.equal(count("/api/dayWatchedTime"), 2);
+    console.log("PASS native IndexedDB reuse and selective API fallbacks");
     console.log("PASS Chrome progress, badges, theater mode, account setup and tab-free YouTube and Patreon logging");
   } finally {
     await context.close();

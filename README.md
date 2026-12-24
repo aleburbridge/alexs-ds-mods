@@ -6,6 +6,8 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 - Daily Spanish input and goal on YouTube and Patreon
 - Daily progress without logging setup, with a “Sync DS” link before the first sync
+- Shared progress updates across tabs without polling while idle
+- Progress and badges reuse fresh data already saved by Dreaming
 - Log videos to Dreaming Spanish with an editable duration
 - Log Patreon video posts without saving private link parameters
 - Queue videos without opening a tab and sync on your next Dreaming visit
@@ -91,7 +93,9 @@ You don't need to clone the whole repo, just [alexs-ds-mods.zip (Firefox)](https
 
 Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) in the same browser profile. The progress badge uses your Spanish goal and Dreaming’s 4 a.m. local reset.
 
-Visit Dreaming to sync today’s progress. The tools check your totals while you use Dreaming and store the latest reading locally. With Dreaming closed, they show that reading until the daily reset. Hover over the progress badge to see when it synced.
+Visit Dreaming to sync today’s progress. The tools check your totals during playback and after logging, then share the latest reading across tabs. With Dreaming closed, they show that reading until the daily reset. Hover over the progress badge to see when it synced.
+
+The tools read Dreaming’s local cache without modifying it. Missing, outdated or incomplete data is fetched from Dreaming as needed. Logging always verifies the signed-in account and refreshes the daily total after saving.
 
 If the badge shows **Sync DS**, click it to open Dreaming and sync today’s input. You only need to connect an account to log videos. Watching a video alone won’t add time.
 

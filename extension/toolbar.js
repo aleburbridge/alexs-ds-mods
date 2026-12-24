@@ -7,11 +7,17 @@ async function findDreamingTab() {
   return tabs.find(t => !temporaryTabs.has(t.id) && !t.discarded && !t.incognito && t.status === "complete");
 }
 
-async function refreshProgress(tabId, account) {
-  const [result] = await api.scripting.executeScript({target: {tabId}, func: readProgress});
-  const today = result?.result || "unavailable";
-  await api.storage.local.set({today});
-  return currentProgress(today, account);
+async function requestSync(tabId, action) {
+  try {
+    return await api.tabs.sendMessage(tabId, {action});
+  } catch {
+    // A tab opened before installation has no listener. Start the same
+    // coordinator there so lookup, progress and queued logs still work.
+    await api.scripting.executeScript({
+      target: {tabId}, files: ["cache.js", "daily.js", "logs.js", "sync.js"]
+    });
+    return api.tabs.sendMessage(tabId, {action});
+  }
 }
 
 async function loadProgress(account, cachedOnly = false) {
@@ -19,11 +25,17 @@ async function loadProgress(account, cachedOnly = false) {
   const cached = currentProgress(today, account);
   if (cachedOnly || Date.now() - cached?.checkedAt < 60000) return cached;
   const tab = await findDreamingTab();
-  return tab ? refreshProgress(tab.id, account) : cached;
+  if (!tab) return cached;
+  try {
+    await requestSync(tab.id, "refresh");
+    return currentProgress((await api.storage.local.get("today")).today, account);
+  } catch {
+    return cached;
+  }
 }
 
 // Only an explicit account lookup from Settings can create a temporary tab.
-async function lookupAccount(func) {
+async function lookupAccount() {
   const url = "https://app.dreaming.com/spanish/progress/time-outside";
   const existing = await findDreamingTab();
   let tab = existing;
@@ -38,9 +50,7 @@ async function lookupAccount(func) {
       } while (tab.status !== "complete" && Date.now() < deadline);
     }
     if (!tab.url?.startsWith("https://app.dreaming.com/")) return "signin";
-    const [result] = await api.scripting.executeScript({target: {tabId: tab.id}, func});
-    if (result?.result?.userId) await refreshProgress(tab.id).catch(() => {});
-    return result?.result || "unavailable";
+    return await requestSync(tab.id, "lookup");
   } catch {
     return "unavailable";
   } finally {

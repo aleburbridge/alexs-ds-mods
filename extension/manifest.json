@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Log to Dreaming Spanish",
   "description": "Add theater mode, track Dreaming Spanish progress and log YouTube and Patreon videos.",
-  "version": "1.15.1",
+  "version": "1.15.3",
   "icons": {
     "48": "icon.svg",
     "96": "icon.svg"
@@ -63,6 +63,7 @@
         "https://app.dreaming.com/*"
       ],
       "js": [
+        "cache.js",
         "daily.js",
         "logs.js",
         "sync.js",

@@ -12,19 +12,32 @@ const logger = createLogger({
 
 if (location.origin === "https://app.dreaming.com") {
   // Progress is read-only. Only submitting log entries needs an explicitly linked account.
-  const sync = watchDreaming(async today => {
-    GM_setValue("today", today);
-    if (today.account && today.account === GM_getValue("account")) await logger.flush();
+  const sync = watchDreaming(logger);
+  // The tracker is a separate userscript. Offer only the display fields
+  // from a recent read. A page event can never initiate a lookup or a write.
+  document.addEventListener("dsp-check-total", event => {
+    if (Number(event.detail) <= GM_getValue("lastLogAt")) event.preventDefault();
   });
-  GM_addValueChangeListener("refresh", sync);
+  document.addEventListener("dsp-read-profile", event => {
+    const entry = dreamingProfile;
+    if (!entry || entry.token !== localStorage.getItem("token") ||
+        (!entry.pending && Date.now() - entry.time >= 5000)) return;
+    event.preventDefault();
+    entry.promise.catch(() => null).then(user => {
+      const display = user && entry === dreamingProfile && entry.token === localStorage.getItem("token")
+        ? {userId: user.userId, username: user.username, cumulativeWatchTimes: user.cumulativeWatchTimes,
+          externalTimeSummary: user.externalTimeSummary} : null;
+      document.dispatchEvent(new CustomEvent("dsp-display-profile", {detail: JSON.stringify(display)}));
+    });
+  });
+  GM_addValueChangeListener("refresh", () => sync());
   GM_addValueChangeListener("enqueue", logger.flush);
   GM_registerMenuCommand("Use this Dreaming account", async () => {
-    const today = await readProgress();
-    if (!today.account) {
+    const today = await sync({mode: "connect"});
+    if (!today?.account || !currentProgress(today)?.checkedAt) {
       alert("Couldn’t read your Dreaming account. Sign in and try again.");
       return;
     }
-    GM_setValue("today", today);
     GM_setValue("account", today.account);
     await logger.flush();
     alert("Dreaming account connected.");
