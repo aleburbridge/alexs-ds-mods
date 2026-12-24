@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Log to Dreaming Spanish
 // @namespace    local.dreaming.spanish
-// @version      1.5.0.6
+// @version      1.5.1.7
 // @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @description  See today’s Spanish input by the YouTube title and log videos from the action bar.
@@ -86,7 +86,8 @@ function watchDreaming(save) {
     if (event.key === "token" || event.key === null) update();
   });
   setInterval(() => { if (!document.hidden) update(); }, 60000);
-  if (!document.hidden) update();
+  // A restored or newly opened Dreaming tab can start hidden.
+  update();
   return update;
 }
 
@@ -354,22 +355,38 @@ function mountYouTube(sendMessage, onChanges) {
     :host([data-dark]) .today{background:#462e21;color:#ffead1}
     .today.complete{background:#e0f4e9;color:#18583e}
     :host([data-dark]) .today.complete{background:#153e30;color:#bef3d6}
+    a.today{text-decoration:none}
+    a.today:hover{text-decoration:underline}
+    a.today:focus-visible{outline:2px solid #3e9ffc;outline-offset:2px}
   `);
   const today = make("span", badgeRoot);
   today.className = "today";
   today.setAttribute("role", "status");
+  const syncLink = document.createElement("a");
+  syncLink.className = "today";
+  syncLink.href = "https://app.dreaming.com/spanish/progress";
+  syncLink.target = "_blank";
+  syncLink.rel = "noopener noreferrer";
 
   let daily;
   function showBadge(title) {
-    if (!title || !daily.ready) return badge.remove();
+    if (!title || !daily.loaded) return badge.remove();
     badge.toggleAttribute("data-dark", document.documentElement.hasAttribute("dark"));
     if (title.firstChild !== badge) title.prepend(badge);
   }
   function setProgress(result) {
     daily.pending = null;
     const {seconds, goal} = result || {};
-    daily.ready = Number.isFinite(seconds) && Number.isFinite(goal);
-    if (!daily.ready) return badge.remove();
+    daily.loaded = true;
+    if (!Number.isFinite(seconds) || !Number.isFinite(goal)) {
+      syncLink.textContent = result === "signin" ? "Sign in to DS" :
+        result === "account" ? "Switch DS account" : "Sync DS";
+      syncLink.title = result === "account" ? "Sign in to the Dreaming account connected for logging" :
+        "Open Dreaming Spanish to sync today’s input and goal";
+      if (!syncLink.parentNode) today.replaceWith(syncLink);
+      return showBadge(metadata()?.titleNode);
+    }
+    if (!today.parentNode) syncLink.replaceWith(today);
     const elapsed = format(Math.floor(seconds));
     const target = goal % 60 ? format(goal) : goal / 60 + "m";
     today.textContent = elapsed + (goal ? " / " + target : "");
@@ -659,19 +676,13 @@ const logger = createLogger({
 });
 
 if (location.origin === "https://app.dreaming.com") {
-  let sync;
-  function startSync() {
-    if (sync || !GM_getValue("account")) return;
-    sync = watchDreaming(async today => {
-      GM_setValue("today", today);
-      if (today.account) await logger.flush();
-    });
-    GM_addValueChangeListener("refresh", sync);
-    GM_addValueChangeListener("enqueue", logger.flush);
-    if (document.hidden) logger.flush();
-  }
-  startSync();
-  GM_addValueChangeListener("account", startSync);
+  // Progress is read-only. Only submitting log entries needs an explicitly linked account.
+  const sync = watchDreaming(async today => {
+    GM_setValue("today", today);
+    if (today.account && today.account === GM_getValue("account")) await logger.flush();
+  });
+  GM_addValueChangeListener("refresh", sync);
+  GM_addValueChangeListener("enqueue", logger.flush);
   GM_registerMenuCommand("Use this Dreaming account", async () => {
     const today = await readProgress();
     if (!today.account) {
@@ -680,8 +691,7 @@ if (location.origin === "https://app.dreaming.com") {
     }
     GM_setValue("today", today);
     GM_setValue("account", today.account);
-    startSync();
-    await sync();
+    await logger.flush();
     alert("Dreaming account connected.");
   });
   return;
@@ -691,7 +701,6 @@ if (location.origin !== "https://www.youtube.com") return;
 async function handle(message) {
   const account = GM_getValue("account");
   if (message.action === "watchProgress") {
-    if (!account) return "setup";
     const cached = currentProgress(GM_getValue("today"), account);
     if (!message.cachedOnly && (!cached?.checkedAt || Date.now() - cached.checkedAt >= 60000))
       GM_setValue("refresh", Date.now());
