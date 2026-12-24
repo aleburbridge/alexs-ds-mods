@@ -4,19 +4,15 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ## Features
 
-- Daily Spanish input and goal in minutes on YouTube and Patreon (`89m / 120m`)
+- Daily Spanish input and goal on YouTube and Patreon
 - Daily progress without logging setup, with a “Sync DS” link before the first sync
-- Text-only “Log to Dreaming Spanish” button with an editable duration
+- Log videos to Dreaming Spanish with an editable duration
 - Log Patreon video posts without saving private link parameters
 - Queue videos without opening a tab and sync on your next Dreaming visit
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
-- Compact times for total input, time to the next level and calendar days (`35m`, `2h`, `1h 55m`)
-- `0m` on calendar days without input
-- Separate calendar blocks with more space for watch times
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts 
 - Series suggestions ranked by time left (on the badges page)
-- One ZIP for both Violentmonkey scripts
 - Automatic Violentmonkey updates from GitHub
 
 ## Screenshots
