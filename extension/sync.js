@@ -7,7 +7,6 @@
       ([key, change]) => key.startsWith("log/") && change.newValue?.queued
     ))) logger.flush();
   });
-  if (document.hidden) logger.flush();
   watchDreaming(async today => {
     await api.storage.local.set({today});
     if (today.account) await logger.flush();

@@ -17,7 +17,7 @@ async function refreshProgress(tabId, account) {
 async function loadProgress(account, cachedOnly = false) {
   const {today} = await api.storage.local.get("today");
   const cached = currentProgress(today, account);
-  if (cachedOnly || (account && Date.now() - cached?.checkedAt < 60000)) return cached;
+  if (cachedOnly || Date.now() - cached?.checkedAt < 60000) return cached;
   const tab = await findDreamingTab();
   return tab ? refreshProgress(tab.id, account) : cached;
 }

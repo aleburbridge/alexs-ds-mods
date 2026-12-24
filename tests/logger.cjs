@@ -69,9 +69,15 @@ async function test() {
   const dreaming = "https://app.dreaming.com/spanish/progress";
   const progress = {action: "watchProgress", videoId: video.videoId, cachedOnly: true};
   const yt = openTab(url);
-  assert.equal(await yt.send(progress), "setup");
+  assert.equal(await yt.send(progress), "unsynced");
   assert.equal((await yt.send(video)).status, "connect");
   const ds = openTab(dreaming);
+  await ds.update();
+  assert.equal((await yt.send(progress)).seconds, 1050);
+  assert.equal((await yt.send(progress)).goal, 1800);
+  assert.equal(values.has("account"), false);
+  assert.equal((await yt.send(video)).status, "connect");
+  assert.equal(posts.length, 0);
   await ds.connect();
   assert.equal(values.get("account"), createHash("sha256").update(account).digest("hex"));
   assert.equal((await yt.send(progress)).seconds, 1050);

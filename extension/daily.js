@@ -63,6 +63,7 @@ function watchDreaming(save) {
     if (event.key === "token" || event.key === null) update();
   });
   setInterval(() => { if (!document.hidden) update(); }, 60000);
-  if (!document.hidden) update();
+  // A restored or newly opened Dreaming tab can start hidden.
+  update();
   return update;
 }

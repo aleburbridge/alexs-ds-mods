@@ -82,9 +82,32 @@ async function test() {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
     const options = await context.newPage();
     await options.goto(new URL("options.html", worker.url()).href);
+    const yt = await context.newPage();
+    await yt.bringToFront();
+    await yt.goto(video);
+    // The logger uses a closed shadow root. Check what Chrome exposes to
+    // screen readers and use keyboard input to activate the first button.
+    const client = await context.newCDPSession(yt);
+    async function waitForControl(role, name) {
+      const deadline = Date.now() + 6000;
+      do {
+        const {nodes} = await client.send("Accessibility.getFullAXTree");
+        if (nodes.some(n => n.role.value === role && n.name?.value.startsWith(name) &&
+            !n.properties?.some(p => p.name === "disabled" && p.value.value))) return;
+        await delay(50);
+      } while (Date.now() < deadline);
+      assert.fail("Missing control: " + name);
+    }
+    await waitForControl("link", "Sync DS");
+    assert.equal(await yt.locator("h1").textContent(), "Sample");
     const ds = await context.newPage();
     await ds.goto(dreaming + "/spanish/progress");
     await ds.getByText("1h 2m").waitFor();
+    await yt.bringToFront();
+    await waitForControl("status", "Dreaming Spanish today · 42:00 of 60m");
+    await waitForControl("button", "Set up Dreaming Spanish");
+    assert.equal(posts.length, 0);
+    await ds.bringToFront();
     await ds.getByText("48h 58m").waitFor();
     await ds.getByText("2h", {exact:true}).waitFor();
     const days = ds.getByTestId("your-activity-calendar").locator('[role="button"] > span');
@@ -117,24 +140,10 @@ async function test() {
     // Queue while Dreaming is closed, then sync on the next normal visit.
     await ds.close();
 
-    const yt = await context.newPage();
     let opened = 0;
     context.on("page", () => opened++);
     await yt.bringToFront();
     await yt.goto(video);
-    // The logger uses a closed shadow root. Check what Chrome exposes to
-    // screen readers and use keyboard input to activate the first button.
-    const client = await context.newCDPSession(yt);
-    async function waitForControl(role, name) {
-      const deadline = Date.now() + 6000;
-      do {
-        const {nodes} = await client.send("Accessibility.getFullAXTree");
-        if (nodes.some(n => n.role.value === role && n.name?.value.startsWith(name) &&
-            !n.properties?.some(p => p.name === "disabled" && p.value.value))) return;
-        await delay(50);
-      } while (Date.now() < deadline);
-      assert.fail("Missing control: " + name);
-    }
     await waitForControl("button", "Log to Dreaming Spanish · 0:02");
     await waitForControl("status", "Dreaming Spanish today · 17:30 of 30m");
     const badge = yt.locator("h1 > #dreaming-spanish-progress:first-child");
@@ -163,8 +172,6 @@ async function test() {
     responses["/api/dayWatchedTime"].dayWatchedTime.timeSeconds = 3661;
     await reopened.bringToFront();
     await reopened.reload();
-    await reopened.bringToFront();
-    await reopened.reload();
     await yt.bringToFront();
     await waitForControl("status", "Dreaming Spanish today · 1:01:01 of 30m");
     await yt.reload();
@@ -176,7 +183,6 @@ async function test() {
     });
     await badge.waitFor({state: "detached"});
     delete responses["/api/user"].user.dailyGoals.es;
-    await reopened.bringToFront();
     await reopened.bringToFront();
     await reopened.reload();
     await yt.bringToFront();

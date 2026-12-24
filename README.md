@@ -5,7 +5,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 ## Features
 
 - Text-only Spanish input and goal beside YouTube titles (`17:30 / 30m`)
-- Daily progress checks without opening a tab
+- Daily progress without logging setup, with a “Sync DS” link before the first sync
 - Text-only “Log to Dreaming Spanish” button with an editable duration
 - YouTube logging without opening a tab, with automatic sync on your next Dreaming visit
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
@@ -66,7 +66,7 @@ Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) in the same bro
 
 Visit Dreaming to sync today’s progress. The tools check your totals while you use Dreaming and store the latest reading locally. With Dreaming closed, they show that reading until the daily reset. Hover over the YouTube badge to see when it synced.
 
-Connect your account for YouTube logging to enable the badge. Click the duration or **Edit** to adjust the time. Watching YouTube alone won’t add time.
+If YouTube shows **Sync DS**, click it to open Dreaming and sync today’s input. You only need to connect an account to log videos. Click the duration or **Edit** to adjust the time. Watching YouTube alone won’t add time.
 
 Click **Log to Dreaming Spanish** to save through an open Dreaming page. If Dreaming is closed, the button shows **Queued**. The video title, URL, duration and original date stay local until you open Dreaming with the connected account. The button changes to **Logged** after Dreaming confirms the save. Only **Find my ID** may briefly open a background Dreaming tab.
 

@@ -40,10 +40,7 @@ async function lookupOnDreaming() {
 
 async function handle(message) {
   const {account} = await api.storage.local.get("account");
-  if (message.action === "watchProgress") {
-    if (!account) return "setup";
-    return loadProgress(account, message.cachedOnly);
-  }
+  if (message.action === "watchProgress") return loadProgress(account, message.cachedOnly);
   if (!account || message.action === "setup") {
     if (message.action !== "status") await openSettings();
     return {status: "setup"};

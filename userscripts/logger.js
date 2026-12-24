@@ -11,19 +11,13 @@ const logger = createLogger({
 });
 
 if (location.origin === "https://app.dreaming.com") {
-  let sync;
-  function startSync() {
-    if (sync || !GM_getValue("account")) return;
-    sync = watchDreaming(async today => {
-      GM_setValue("today", today);
-      if (today.account) await logger.flush();
-    });
-    GM_addValueChangeListener("refresh", sync);
-    GM_addValueChangeListener("enqueue", logger.flush);
-    if (document.hidden) logger.flush();
-  }
-  startSync();
-  GM_addValueChangeListener("account", startSync);
+  // Progress is read-only. Only submitting log entries needs an explicitly linked account.
+  const sync = watchDreaming(async today => {
+    GM_setValue("today", today);
+    if (today.account && today.account === GM_getValue("account")) await logger.flush();
+  });
+  GM_addValueChangeListener("refresh", sync);
+  GM_addValueChangeListener("enqueue", logger.flush);
   GM_registerMenuCommand("Use this Dreaming account", async () => {
     const today = await readProgress();
     if (!today.account) {
@@ -32,8 +26,7 @@ if (location.origin === "https://app.dreaming.com") {
     }
     GM_setValue("today", today);
     GM_setValue("account", today.account);
-    startSync();
-    await sync();
+    await logger.flush();
     alert("Dreaming account connected.");
   });
   return;
@@ -43,7 +36,6 @@ if (location.origin !== "https://www.youtube.com") return;
 async function handle(message) {
   const account = GM_getValue("account");
   if (message.action === "watchProgress") {
-    if (!account) return "setup";
     const cached = currentProgress(GM_getValue("today"), account);
     if (!message.cachedOnly && (!cached?.checkedAt || Date.now() - cached.checkedAt >= 60000))
       GM_setValue("refresh", Date.now());

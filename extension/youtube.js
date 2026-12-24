@@ -119,22 +119,38 @@ function mountYouTube(sendMessage, onChanges) {
     :host([data-dark]) .today{background:#462e21;color:#ffead1}
     .today.complete{background:#e0f4e9;color:#18583e}
     :host([data-dark]) .today.complete{background:#153e30;color:#bef3d6}
+    a.today{text-decoration:none}
+    a.today:hover{text-decoration:underline}
+    a.today:focus-visible{outline:2px solid #3e9ffc;outline-offset:2px}
   `);
   const today = make("span", badgeRoot);
   today.className = "today";
   today.setAttribute("role", "status");
+  const syncLink = document.createElement("a");
+  syncLink.className = "today";
+  syncLink.href = "https://app.dreaming.com/spanish/progress";
+  syncLink.target = "_blank";
+  syncLink.rel = "noopener noreferrer";
 
   let daily;
   function showBadge(title) {
-    if (!title || !daily.ready) return badge.remove();
+    if (!title || !daily.loaded) return badge.remove();
     badge.toggleAttribute("data-dark", document.documentElement.hasAttribute("dark"));
     if (title.firstChild !== badge) title.prepend(badge);
   }
   function setProgress(result) {
     daily.pending = null;
     const {seconds, goal} = result || {};
-    daily.ready = Number.isFinite(seconds) && Number.isFinite(goal);
-    if (!daily.ready) return badge.remove();
+    daily.loaded = true;
+    if (!Number.isFinite(seconds) || !Number.isFinite(goal)) {
+      syncLink.textContent = result === "signin" ? "Sign in to DS" :
+        result === "account" ? "Switch DS account" : "Sync DS";
+      syncLink.title = result === "account" ? "Sign in to the Dreaming account connected for logging" :
+        "Open Dreaming Spanish to sync today’s input and goal";
+      if (!syncLink.parentNode) today.replaceWith(syncLink);
+      return showBadge(metadata()?.titleNode);
+    }
+    if (!today.parentNode) syncLink.replaceWith(today);
     const elapsed = format(Math.floor(seconds));
     const target = goal % 60 ? format(goal) : goal / 60 + "m";
     today.textContent = elapsed + (goal ? " / " + target : "");
