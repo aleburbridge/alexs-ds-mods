@@ -4,7 +4,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ## Features
 
-- Text-only Spanish input and goal on YouTube and Patreon videos (`17:30 / 30m`)
+- Daily Spanish input and goal in minutes on YouTube and Patreon (`89m / 120m`)
 - Daily progress without logging setup, with a “Sync DS” link before the first sync
 - Text-only “Log to Dreaming Spanish” button with an editable duration
 - Log Patreon video posts without saving private link parameters
@@ -24,7 +24,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 ### YouTube logging
 
 <p align="center">
-  <img src="docs/screenshots/youtube-progress.png" width="640" alt="YouTube title with 17:30 of a 30-minute goal and a text-only Log to Dreaming Spanish button">
+  <img src="docs/screenshots/youtube.svg" width="960" alt="YouTube video with the Log to DS button outlined in yellow next to Like">
 </p>
 
 ### Patreon logging

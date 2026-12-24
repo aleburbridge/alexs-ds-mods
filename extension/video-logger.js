@@ -161,8 +161,8 @@ function mountVideoLogger(sendMessage, onChanges) {
       return showBadge(metadata()?.titleNode);
     }
     if (!today.parentNode) syncLink.replaceWith(today);
-    const elapsed = format(Math.floor(seconds));
-    const target = goal % 60 ? format(goal) : goal / 60 + "m";
+    const elapsed = Math.floor(seconds / 60) + "m";
+    const target = Math.ceil(goal / 60) + "m";
     today.textContent = elapsed + (goal ? " / " + target : "");
     today.title = "Dreaming Spanish today · " + elapsed + (goal ? " of " + target : " · No daily goal set");
     today.setAttribute("aria-label", today.title);

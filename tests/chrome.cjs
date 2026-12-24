@@ -11,8 +11,8 @@ const dreaming = "https://app.dreaming.com";
 const video = "https://www.youtube.com/watch?v=sampleVideo";
 const patreon = "https://www.patreon.com/Example/posts/spanish-video-123456789";
 const responses = {
-  "/api/user": {user: {userId, cumulativeWatchTimes: {es: 3720}, dailyGoals: {es: 3600, fr: 1200}}},
-  "/api/dayWatchedTime": {dayWatchedTime: {timeSeconds: 2520}},
+  "/api/user": {user: {userId, cumulativeWatchTimes: {es: 3720}, dailyGoals: {es: 7200, fr: 1200}}},
+  "/api/dayWatchedTime": {dayWatchedTime: {timeSeconds: 5371}},
   "/api/userProfile": {userId, achievements: [{slug: "beginner", type: "SERIES_BEGINNER"}]},
   "/videos/prod/es.json": {videos: [{_id: "episode", seriesId: 1, level: "beginner", duration: 60}]},
   "/api/watchedVideo": {full: true, watchedVideos: [{videoId: "episode", watched: true}]},
@@ -113,7 +113,7 @@ async function test() {
     await ds.goto(dreaming + "/spanish/progress");
     await ds.getByText("1h 2m").waitFor();
     await yt.bringToFront();
-    await waitForControl("status", "Dreaming Spanish today · 42:00 of 60m");
+    await waitForControl("status", "Dreaming Spanish today · 89m of 120m");
     await waitForControl("button", "Set up Dreaming Spanish");
     assert.equal(posts.length, 0);
     await ds.bringToFront();
@@ -138,7 +138,7 @@ async function test() {
     await ds.locator(".ds-watch-page.dsp-wide").waitFor();
 
     responses["/api/user"].user.dailyGoals.es = 1800;
-    responses["/api/dayWatchedTime"] = {dayWatchedTime: {timeSeconds: 1050}};
+    responses["/api/dayWatchedTime"] = {dayWatchedTime: {timeSeconds: 1079}};
     await options.bringToFront();
     await options.locator("#lookup").click();
     await options.getByText(/ID found/).waitFor();
@@ -154,7 +154,7 @@ async function test() {
     await yt.bringToFront();
     await yt.goto(video);
     await waitForControl("button", "Log to Dreaming Spanish · 0:02");
-    await waitForControl("status", "Dreaming Spanish today · 17:30 of 30m");
+    await waitForControl("status", "Dreaming Spanish today · 17m of 30m");
     const badge = yt.locator("h1 > #dreaming-spanish-progress:first-child");
     await badge.waitFor();
     assert.equal(await yt.locator("h1").textContent(), "Sample");
@@ -167,7 +167,7 @@ async function test() {
     await waitForControl("link", "Queued 0:02");
     await yt.reload();
     await waitForControl("link", "Queued 0:02");
-    await waitForControl("status", "Dreaming Spanish today · 17:30 of 30m");
+    await waitForControl("status", "Dreaming Spanish today · 17m of 30m");
     assert.equal(posts.length, 0);
     assert.equal(opened, 0, "Logging must not open any tabs");
     const reopened = await context.newPage();
@@ -175,17 +175,17 @@ async function test() {
     await reopened.bringToFront();
     await waitForControl("link", "Logged 0:02");
     await yt.bringToFront();
-    await waitForControl("status", "Dreaming Spanish today · 17:32 of 30m");
+    await waitForControl("status", "Dreaming Spanish today · 18m of 30m");
     assert.equal(posts[0].description, "Sample");
     assert.equal(opened, 1, "Only the manually opened Dreaming tab exists");
-    responses["/api/dayWatchedTime"].dayWatchedTime.timeSeconds = 3661;
+    responses["/api/dayWatchedTime"].dayWatchedTime.timeSeconds = 3659;
     await reopened.bringToFront();
     await reopened.reload();
     await yt.bringToFront();
-    await waitForControl("status", "Dreaming Spanish today · 1:01:01 of 30m");
+    await waitForControl("status", "Dreaming Spanish today · 60m of 30m");
     await yt.reload();
     await waitForControl("link", "Logged 0:02");
-    await waitForControl("status", "Dreaming Spanish today · 1:01:01 of 30m");
+    await waitForControl("status", "Dreaming Spanish today · 60m of 30m");
     await yt.evaluate(() => {
       history.pushState({}, "", "/");
       document.dispatchEvent(new Event("yt-navigate-finish"));
@@ -196,7 +196,7 @@ async function test() {
     await reopened.reload();
     await yt.bringToFront();
     await yt.goto(video);
-    await waitForControl("status", "Dreaming Spanish today · 1:01:01 · No daily goal set");
+    await waitForControl("status", "Dreaming Spanish today · 60m · No daily goal set");
     assert.equal(posts.length, 1);
     assert.equal(posts[0].timeSeconds, 2);
     assert.equal(posts[0].externalVideoUrl, video);
@@ -206,13 +206,13 @@ async function test() {
     await yt.keyboard.press("Tab");
     await yt.keyboard.press("Enter");
     await waitForControl("link", "Logged 0:02");
-    await waitForControl("status", "Dreaming Spanish today · 1:01:03 · No daily goal set");
+    await waitForControl("status", "Dreaming Spanish today · 61m · No daily goal set");
     assert.equal(posts.length, 2);
 
     await yt.goto(patreon + "?token=private-link&utm_source=email#comments");
     const logger = yt.locator("h1 + #dreaming-spanish-logger");
     await logger.waitFor();
-    await waitForControl("status", "Dreaming Spanish today · 1:01:03");
+    await waitForControl("status", "Dreaming Spanish today · 61m");
     await waitForControl("button", "Log to Dreaming Spanish · 44:00");
     assert.equal(posts.length, 2);
     await yt.keyboard.press("Tab");
