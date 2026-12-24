@@ -1,6 +1,6 @@
 (() => {
   const api = globalThis.browser ?? globalThis.chrome;
-  mountYouTube(message => api.runtime.sendMessage(message), (refresh, progressChanged, receiptChanged) => {
+  mountVideoLogger(message => api.runtime.sendMessage(message), (refresh, progressChanged, receiptChanged) => {
     api.storage.onChanged.addListener((changes, area) => {
       if (area === "local" && changes.account && changes.account.oldValue !== changes.account.newValue)
         refresh();

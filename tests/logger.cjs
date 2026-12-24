@@ -18,7 +18,7 @@ function openTab(url) {
   const tab = {listeners: new Map(), close() { tabs.delete(tab); }};
   tabs.add(tab);
   const context = {
-    location, crypto: webcrypto, TextEncoder, AbortSignal, setInterval() {},
+    location, URL, crypto: webcrypto, TextEncoder, AbortSignal, setInterval() {},
     Date: class extends Date { constructor() { super(now); } static now() { return now.getTime(); } },
     navigator: {locks: {request(name, callback) { return lock = lock.then(callback); }}},
     window: {addEventListener() {}},
@@ -109,26 +109,44 @@ async function test() {
   assert.equal((await send(progress)).seconds, 1350);
 
   const other = {...video, videoId: "otherVideo1"};
+  const otherTab = openTab("https://www.youtube.com/watch?v=" + other.videoId);
   lost = true;
-  await send(other);
+  await otherTab.send(other);
   await lock;
-  assert.equal((await send({...other, action:"status"})).status, "uncertain");
+  assert.equal((await otherTab.send({...other, action:"status"})).status, "uncertain");
   lost = false;
-  await send({...other, seconds: 60});
+  await otherTab.send({...other, seconds: 60});
   await lock;
   assert.deepEqual(posts[1], posts[2]);
   assert.equal(posts.length, 3);
 
   first.close();
   second.close();
-  await send({...video, videoId: "lastVideo12"});
+  await openTab("https://www.youtube.com/watch?v=lastVideo12").send({...video, videoId: "lastVideo12"});
   now = new Date(2026, 11, 24, 12);
   openTab(url);
-  await openTab(dreaming).update();
+  const nextDay = openTab(dreaming);
+  await nextDay.update();
   assert.equal(posts.length, 4);
   assert.equal(posts[3].date, "2026-12-23");
+  nextDay.close();
+
+  const postUrl = "https://www.patreon.com/Example/posts/spanish-video-123456789";
+  const post = openTab(postUrl + "?token=private-link&post_id=987654321#comments");
+  const entry = {...video, videoId: "patreon:123456789", seconds: 2673};
+  assert.equal(await post.send(video), undefined);
+  assert.equal(await post.send({...entry, videoId: "patreon:987654321"}), undefined);
+  assert.equal((await post.send(entry)).status, "queued");
+  assert(!JSON.stringify([...values]).includes("private-link"));
+  const alias = openTab("https://www.patreon.com/posts/123456789");
+  assert.equal((await alias.send({...entry, seconds: 60})).seconds, 2673);
+  await openTab(dreaming).update();
+  assert.equal(posts.length, 5);
+  assert.equal(posts[4].externalVideoUrl, postUrl);
+  assert.equal(posts[4].timeSeconds, 2673);
+  assert.equal((await alias.send(entry)).status, "saved");
   assert(!JSON.stringify([...values]).includes("mock-session"));
-  console.log("PASS no new tabs, queued and immediate saves, account checks, duplicate prevention, retry and overnight sync");
+  console.log("PASS YouTube and Patreon queues, clean links, account checks, duplicate prevention, retry and overnight sync");
 }
 
 test().catch(error => { console.error(error); process.exitCode = 1; });

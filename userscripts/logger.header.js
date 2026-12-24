@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         Log to Dreaming Spanish
 // @namespace    local.dreaming.spanish
-// @version      1.5.1
+// @version      1.6.0
 // @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
-// @description  See today’s Spanish input by the YouTube title and log videos from the action bar.
+// @description  See today’s Spanish input and log videos on YouTube and Patreon.
 // @match        https://www.youtube.com/*
+// @match        https://www.patreon.com/*
 // @match        https://app.dreaming.com/*
 // @run-at       document-start
 // @inject-into  content

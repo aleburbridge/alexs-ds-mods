@@ -1,8 +1,9 @@
-function mountYouTube(sendMessage, onChanges) {
+function mountVideoLogger(sendMessage, onChanges) {
   "use strict";
+  const patreon = location.origin === "https://www.patreon.com";
   const progress = "https://app.dreaming.com/spanish/progress/time-outside";
   const errors = {
-    connect: "On app.dreaming.com, open Violentmonkey and select “Use this Dreaming account”. Then reload YouTube.",
+    connect: "On app.dreaming.com, open Violentmonkey and select “Use this Dreaming account”. Then reload this page.",
     account: "A different Dreaming account is signed in. Switch accounts and try again.",
     signin: "Sign in to Dreaming in this browser profile, then try again.",
     unavailable: "Couldn’t reach Dreaming. Check your connection and site permissions.",
@@ -65,6 +66,10 @@ function mountYouTube(sendMessage, onChanges) {
   `);
   const row = make("div", root);
   row.className = "row";
+  if (patreon) {
+    host.style.cssText = "display:flex;align-items:center;margin-block:12px";
+    row.style.cssText = "flex-wrap:wrap;row-gap:8px";
+  }
   const pill = make("div", row);
   pill.className = "pill";
   const log = make("button", pill);
@@ -106,6 +111,10 @@ function mountYouTube(sendMessage, onChanges) {
     return (s >= 3600 ? Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60)
       : Math.floor(s / 60)) + ":" + pad(s % 60);
   }
+  function parseTime(value) {
+    return /^(?:\d{1,4}:[0-5]\d|\d{1,3}:[0-5]\d:[0-5]\d)$/.test(value)
+      ? value.split(":").reduce((n, s) => n * 60 + Number(s), 0) : 0;
+  }
 
   // Keep the badge out of the title's textContent, which is sent when logging.
   const badge = document.createElement("span");
@@ -135,8 +144,9 @@ function mountYouTube(sendMessage, onChanges) {
   let daily;
   function showBadge(title) {
     if (!title || !daily.loaded) return badge.remove();
-    badge.toggleAttribute("data-dark", document.documentElement.hasAttribute("dark"));
-    if (title.firstChild !== badge) title.prepend(badge);
+    badge.toggleAttribute("data-dark", host.hasAttribute("data-dark"));
+    const target = patreon ? row : title;
+    if (target.firstChild !== badge) target.prepend(badge);
   }
   function setProgress(result) {
     daily.pending = null;
@@ -207,8 +217,7 @@ function mountYouTube(sendMessage, onChanges) {
   // Fit into the gap left by YouTube's native actions without hiding Like or Share.
   let menu;
   const resize = new ResizeObserver(fit);
-  function fit() {
-    if (!host.isConnected || !state) return;
+  function youtubeRoom() {
     const native = host.nextElementSibling;
     const height = native?.getBoundingClientRect().height;
     host.style.setProperty("--height", (height >= 32 && height <= 44 ? height : 40) + "px");
@@ -221,7 +230,11 @@ function mountYouTube(sendMessage, onChanges) {
     };
     const siblings = [...toolbar.children].filter(el => el !== host);
     if (renderer) siblings.push(...[...renderer.children].filter(el => el !== toolbar && !el.contains(toolbar)));
-    const room = menu.clientWidth - siblings.reduce((sum, el) => sum + widthOf(el), 0) - 8;
+    return menu.clientWidth - siblings.reduce((sum, el) => sum + widthOf(el), 0) - 8;
+  }
+  function fit() {
+    if (!host.isConnected || !state) return;
+    const room = patreon ? host.clientWidth - badge.offsetWidth - 8 : youtubeRoom();
     const setup = state.status === "setup";
     const text = setup ? "Set up Dreaming Spanish" : state.status === "sending" ? "Logging…" : state.locked ? "Retry Dreaming Spanish" : "Log to Dreaming Spanish";
     const time = format(state.custom || defaultSeconds(state.length));
@@ -266,10 +279,7 @@ function mountYouTube(sendMessage, onChanges) {
     }
   }
 
-  function metadata() {
-    const url = new URL(location.href);
-    const id = url.searchParams.get("v");
-    if (url.pathname !== "/watch" || !/^[a-zA-Z0-9_-]{11}$/.test(id)) return;
+  function youtubeMetadata(id) {
     const watch = document.querySelector("ytd-watch-flexy:not([hidden])") || document;
     const current = watch.getAttribute?.("video-id");
     if (current && current !== id) return;
@@ -292,11 +302,45 @@ function mountYouTube(sendMessage, onChanges) {
     return {id, titleNode, title, length, reason, parent: before?.parentNode, before, video};
   }
 
+  function patreonMetadata(id) {
+    const titleNode = document.querySelector("main h1, #main-content h1") ||
+      document.querySelector('h1, [role="heading"][aria-level="1"]');
+    const title = titleNode?.textContent.trim();
+    if (!title) return;
+    // The post player precedes the heading. Ignore related videos further down.
+    const precedesTitle = el => el.compareDocumentPosition(titleNode) & Node.DOCUMENT_POSITION_FOLLOWING;
+    let video = [...document.querySelectorAll("video, mux-player")].filter(precedesTitle).at(-1);
+    if (!video?.duration) {
+      // Some players only expose the elapsed / total clock in their controls.
+      const controls = document.querySelectorAll('[aria-label="Play" i], [aria-label="Pause" i], [title="Play" i], [title="Pause" i]');
+      let group = [...controls].filter(precedesTitle).at(-1)?.parentElement;
+      while (group && !group.contains(titleNode)) {
+        const clock = group.textContent.match(/(\d+(?::\d\d){1,2})\s*\/\s*(\d+(?::\d\d){1,2})/);
+        if (clock && parseTime(clock[2])) {
+          video = {currentTime: parseTime(clock[1]), duration: parseTime(clock[2])};
+          break;
+        }
+        group = group.parentElement;
+      }
+    }
+    if (!video) return;
+    const length = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
+    const reason = video.duration === Infinity ? "Available after the livestream ends." :
+      !length ? "Waiting for video details…" : "";
+    return {id, titleNode, title, length, reason, video};
+  }
+
+  function metadata() {
+    const page = videoPage(new URL(location.href));
+    if (page) return patreon ? patreonMetadata(page.id) : youtubeMetadata(page.id);
+  }
+
   async function refresh() {
-    host.toggleAttribute("data-dark", document.documentElement.hasAttribute("dark"));
+    host.toggleAttribute("data-dark", patreon ? matchMedia("(prefers-color-scheme: dark)").matches :
+      document.documentElement.hasAttribute("dark"));
     const data = metadata();
     refreshBadge(data);
-    if (!data?.before) {
+    if (!data || (!patreon && !data.before)) {
       resize.disconnect();
       menu = null;
       host.remove();
@@ -304,7 +348,13 @@ function mountYouTube(sendMessage, onChanges) {
       return;
     }
     const {id, parent, before, length, reason} = data;
-    if (before !== host && (host.parentNode !== parent || host.nextSibling !== before)) {
+    if (patreon && data.titleNode.nextSibling !== host) {
+      data.titleNode.after(host);
+      resize.disconnect();
+      resize.observe(host);
+      resize.observe(badge);
+      fit();
+    } else if (!patreon && (host.parentNode !== parent || host.nextSibling !== before)) {
       parent.insertBefore(host, before);
       resize.disconnect();
       menu = parent.closest("#menu") || parent.closest("#actions") || parent.parentElement;
@@ -372,11 +422,7 @@ function mountYouTube(sendMessage, onChanges) {
   window.addEventListener("resize", placePanel);
   full.onclick = () => setTime(state.length);
   position.onclick = () => setTime(Math.round(metadata()?.video?.currentTime || 0));
-  apply.onclick = () => {
-    const value = input.value.trim();
-    const valid = /^(?:\d{1,4}:[0-5]\d|\d{1,3}:[0-5]\d:[0-5]\d)$/.test(value);
-    setTime(valid ? value.split(":").reduce((n, s) => n * 60 + Number(s), 0) : 0);
-  };
+  apply.onclick = () => setTime(parseTime(input.value.trim()));
   root.addEventListener("keydown", event => {
     event.stopPropagation();
     if (event.key === "Escape") { closeEditor(); edit.focus(); }
@@ -413,7 +459,7 @@ function mountYouTube(sendMessage, onChanges) {
   for (const event of ["yt-navigate-finish", "yt-page-data-updated", "loadedmetadata", "durationchange", "visibilitychange"]) {
     document.addEventListener(event, refresh, true);
   }
-  // Re-check receipts for the new account without reloading the YouTube tab.
+  // Re-check receipts for the new account without reloading the video tab.
   onChanges?.(() => {
     daily = null;
     state = null;
@@ -422,7 +468,7 @@ function mountYouTube(sendMessage, onChanges) {
     daily.videoId = daily.pending = null;
     refreshBadge(metadata(), true);
   }, receiptChanged);
-  // YouTube can replace its metadata subtree without navigating.
+  // Sites can replace the player or heading without navigating.
   setInterval(refresh, 1500);
   refresh();
 }

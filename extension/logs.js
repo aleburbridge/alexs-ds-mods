@@ -21,7 +21,7 @@ function createLogger(store) {
     return {status: record?.error || "ready"};
   }
 
-  async function enqueue(key, account, date, message) {
+  async function enqueue(key, account, date, message, externalVideoUrl) {
     const previous = await store.get(key);
     if (previous?.saved || previous?.queued) return receipt(previous);
     const entry = previous?.pending || {
@@ -32,13 +32,13 @@ function createLogger(store) {
       type: "watching",
       date, today: date,
       idempotencyKey: await digest("ds-user-script/" + key),
-      externalVideoUrl: "https://www.youtube.com/watch?v=" + message.videoId
+      externalVideoUrl
     };
     await store.set(key, {queued: true, account, pending: entry});
     return receipt(await store.get(key));
   }
 
-  async function handle(message, account) {
+  async function handle(message, account, externalVideoUrl) {
     const date = localDay();
     const key = "log/" + date + "/" + await digest(account + "/" + message.videoId);
     if (busy.has(key)) return busy.get(key);
@@ -46,7 +46,7 @@ function createLogger(store) {
     if (message.action !== "log" || !Number.isSafeInteger(message.seconds) || message.seconds < 1 ||
         typeof message.title !== "string" || !message.title.trim() || message.title.length > 512)
       return {status: "invalid"};
-    const pending = enqueue(key, account, date, message).finally(() => busy.delete(key));
+    const pending = enqueue(key, account, date, message, externalVideoUrl).finally(() => busy.delete(key));
     busy.set(key, pending);
     return pending;
   }

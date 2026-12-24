@@ -31,9 +31,11 @@ if (location.origin === "https://app.dreaming.com") {
   });
   return;
 }
-if (location.origin !== "https://www.youtube.com") return;
+if (!["https://www.youtube.com", "https://www.patreon.com"].includes(location.origin)) return;
 
 async function handle(message) {
+  const page = videoPage(new URL(location.href));
+  if (!page || page.id !== message.videoId) return;
   const account = GM_getValue("account");
   if (message.action === "watchProgress") {
     const cached = currentProgress(GM_getValue("today"), account);
@@ -42,12 +44,12 @@ async function handle(message) {
     return cached;
   }
   if (!account) return {status: message.action === "status" ? "ready" : "connect"};
-  return logger.handle(message, account);
+  return logger.handle(message, account, page.url);
 }
 
 logger.prune().catch(() => {});
 function mount() {
-  mountYouTube(handle, (refresh, progressChanged, receiptChanged) => {
+  mountVideoLogger(handle, (refresh, progressChanged, receiptChanged) => {
     GM_addValueChangeListener("account", refresh);
     GM_addValueChangeListener("today", progressChanged);
     GM_addValueChangeListener("receipt", receiptChanged);

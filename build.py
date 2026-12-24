@@ -20,7 +20,8 @@ def logger_script():
         USERSCRIPTS / "logger.header.js",
         EXTENSION / "daily.js",
         EXTENSION / "logs.js",
-        EXTENSION / "youtube.js",
+        EXTENSION / "video-page.js",
+        EXTENSION / "video-logger.js",
         USERSCRIPTS / "logger.js",
     ))
 
@@ -60,7 +61,7 @@ def package_extension(archive, chrome):
         archive.write(EXTENSION / "manifest.json", "manifest.json")
         archive.write(EXTENSION / "toolbar.js", "toolbar.js")
         archive.write(EXTENSION / "background.js", "background.js")
-    for name in ("achievements.js", "theater.js", "logs.js", "youtube.js", "youtube-init.js",
+    for name in ("achievements.js", "theater.js", "logs.js", "video-page.js", "video-logger.js", "video-init.js",
                  "options.html", "options.css", "options.js"):
         archive.write(EXTENSION / name, name)
 
@@ -96,8 +97,8 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--userscripts", action="store_true", help="Build both .user.js files in dist/userscripts/")
-    options.add_argument("--with-logger", action="store_true", default=True, help="Include the YouTube userscript (default)")
-    options.add_argument("--tracker-only", action="store_false", dest="with_logger", help="Build dist/tracker.zip without the YouTube userscript")
+    options.add_argument("--with-logger", action="store_true", default=True, help="Include the video logger userscript (default)")
+    options.add_argument("--tracker-only", action="store_false", dest="with_logger", help="Build dist/tracker.zip without the video logger userscript")
     options.add_argument("--firefox", action="store_true", help="Build the Firefox extension instead")
     options.add_argument("--chrome", action="store_true", help="Build the Chrome extension in dist/")
     args = parser.parse_args()

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Log to Dreaming Spanish",
-  "description": "Add theater mode, track Dreaming Spanish progress and log YouTube videos.",
-  "version": "1.14.1",
+  "description": "Add theater mode, track Dreaming Spanish progress and log YouTube and Patreon videos.",
+  "version": "1.15.0",
   "icons": {
     "48": "icon.svg",
     "96": "icon.svg"
@@ -26,6 +26,7 @@
   ],
   "host_permissions": [
     "https://www.youtube.com/*",
+    "https://www.patreon.com/*",
     "https://app.dreaming.com/*"
   ],
   "action": {
@@ -39,6 +40,7 @@
     "scripts": [
       "daily.js",
       "toolbar.js",
+      "video-page.js",
       "logs.js",
       "background.js"
     ]
@@ -46,11 +48,13 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.youtube.com/*"
+        "https://www.youtube.com/*",
+        "https://www.patreon.com/*"
       ],
       "js": [
-        "youtube.js",
-        "youtube-init.js"
+        "video-page.js",
+        "video-logger.js",
+        "video-init.js"
       ],
       "run_at": "document_idle"
     },

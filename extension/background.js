@@ -38,14 +38,14 @@ async function lookupOnDreaming() {
   return /^[a-f0-9]{24}$/i.test(id) ? {userId: id.toLowerCase()} : "unavailable";
 }
 
-async function handle(message) {
+async function handle(message, videoUrl) {
   const {account} = await api.storage.local.get("account");
   if (message.action === "watchProgress") return loadProgress(account, message.cachedOnly);
   if (!account || message.action === "setup") {
     if (message.action !== "status") await openSettings();
     return {status: "setup"};
   }
-  return logger.handle(message, account);
+  return logger.handle(message, account, videoUrl);
 }
 
 function routeMessage(message, sender) {
@@ -62,12 +62,10 @@ function routeMessage(message, sender) {
     return;
   }
   if (!sender.tab || sender.frameId !== 0 || sender.tab.incognito ||
-      !["status", "log", "setup", "watchProgress"].includes(message?.action) ||
-      !/^[A-Za-z0-9_-]{11}$/.test(message.videoId)) return;
-  const url = new URL(sender.tab.url || sender.url);
-  if (url.origin !== "https://www.youtube.com" || url.pathname !== "/watch" ||
-      url.searchParams.get("v") !== message.videoId) return;
-  return handle(message);
+      !["status", "log", "setup", "watchProgress"].includes(message?.action)) return;
+  const page = videoPage(new URL(sender.tab.url || sender.url));
+  if (!page || page.id !== message.videoId) return;
+  return handle(message, page.url);
 }
 
 // Keep the channel open on Chrome versions without Promise-based listeners.

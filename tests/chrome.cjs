@@ -9,6 +9,7 @@ const extension = path.resolve(__dirname, "../dist/chrome");
 const userId = "a".repeat(24);
 const dreaming = "https://app.dreaming.com";
 const video = "https://www.youtube.com/watch?v=sampleVideo";
+const patreon = "https://www.patreon.com/Example/posts/spanish-video-123456789";
 const responses = {
   "/api/user": {user: {userId, cumulativeWatchTimes: {es: 3720}, dailyGoals: {es: 3600, fr: 1200}}},
   "/api/dayWatchedTime": {dayWatchedTime: {timeSeconds: 2520}},
@@ -44,7 +45,15 @@ async function test() {
       if (request.url() === video || request.url() === "https://www.youtube.com/watch?v=otherVideo1") return route.fulfill({contentType: "text/html", body: `
         <div id="player"><video preload="metadata" src="/sample.wav"></video></div>
         <div id="below"><h1><span>Sample</span></h1><div id="top-level-buttons-computed"><span>Like</span></div></div>`});
-      if (url.href === "https://www.youtube.com/sample.wav") {
+      if (url.origin === "https://www.patreon.com" && url.pathname !== "/sample.wav") {
+        return route.fulfill({contentType: "text/html", body: `
+          <main>
+            <div id="player"><button tabindex="-1" aria-label="Play"></button><span>44:25 / 44:33</span></div>
+            <h1>Spanish video</h1>
+            <section><h3>Related post</h3><video preload="metadata" src="/sample.wav"></video></section>
+          </main>`});
+      }
+      if (url.href === "https://www.youtube.com/sample.wav" || url.href === "https://www.patreon.com/sample.wav") {
         return route.fulfill({contentType: "audio/wav", body: audio()});
       }
       if (url.origin !== dreaming) return route.abort();
@@ -199,8 +208,41 @@ async function test() {
     await waitForControl("link", "Logged 0:02");
     await waitForControl("status", "Dreaming Spanish today · 1:01:03 · No daily goal set");
     assert.equal(posts.length, 2);
+
+    await yt.goto(patreon + "?token=private-link&utm_source=email#comments");
+    const logger = yt.locator("h1 + #dreaming-spanish-logger");
+    await logger.waitFor();
+    await waitForControl("status", "Dreaming Spanish today · 1:01:03");
+    await waitForControl("button", "Log to Dreaming Spanish · 44:00");
+    assert.equal(posts.length, 2);
+    await yt.keyboard.press("Tab");
+    await yt.keyboard.press("Tab");
+    await yt.keyboard.press("Enter");
+    await waitForControl("button", "Exact length · 44:33");
+    await yt.keyboard.press("Tab");
+    await yt.keyboard.press("Tab");
+    await yt.keyboard.press("Enter");
+    await waitForControl("button", "Log to Dreaming Spanish · 44:25");
+    await yt.keyboard.press("Enter");
+    await waitForControl("link", "Logged 44:25");
+    assert.equal(posts.length, 3);
+    assert.equal(posts[2].description, "Spanish video");
+    assert.equal(posts[2].externalVideoUrl, patreon);
+    assert.equal(posts[2].timeSeconds, 2665);
+    await yt.goto("https://www.patreon.com/posts/123456789");
+    await waitForControl("link", "Logged 44:25");
+    await yt.evaluate(() => {
+      history.pushState({}, "", "/Example/posts/new-post-987654321");
+      document.querySelector("#player").innerHTML = '<video preload="metadata" src="/sample.wav"></video>';
+    });
+    await waitForControl("button", "Log to Dreaming Spanish · 0:02");
+    await yt.locator("#player").evaluate(el => el.remove());
+    await logger.waitFor({state: "detached"});
+    await yt.goto("https://www.patreon.com/Example/posts");
+    assert.equal(await logger.count(), 0);
+    assert.equal(posts.length, 3);
     assert.equal(opened, 1);
-    console.log("PASS Chrome progress, badges, theater mode, account setup and tab-free logging with Dreaming open and closed");
+    console.log("PASS Chrome progress, badges, theater mode, account setup and tab-free YouTube and Patreon logging");
   } finally {
     await context.close();
   }
