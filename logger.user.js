@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Log to Dreaming Spanish
 // @namespace    local.dreaming.spanish
-// @version      1.6.1.9
+// @version      1.6.3.10
 // @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @description  See today’s Spanish input and log videos on YouTube and Patreon.
@@ -22,73 +22,321 @@
 (() => {
 "use strict";
 
-// Runs only on Dreaming. Keep the session and profile there and identify the totals by an account fingerprint.
-async function readProgress() {
-  const origin = "https://app.dreaming.com";
-  if (location.origin !== origin) return "unavailable";
-  try {
-    const token = localStorage.getItem("token");
-    if (!token) return "signin";
-    const options = {
-      headers: {Authorization: "Bearer " + token},
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000)
-    };
+// Read Dreaming's persisted React Query snapshot. Its schema is private to
+// the app, so an unfamiliar layout or unavailable database is a cache miss.
+const dreamingCache = (() => {
+  const name = "react_query_offline_db";
+  const minute = 60000;
+  let pending;
 
-    // Dreaming starts a new study day at 4 a.m. local time.
-    const now = new Date();
-    const zone = -now.getTimezoneOffset() / 60;
-    if (now.getHours() < 4) now.setDate(now.getDate() - 1);
-    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"),
-      String(now.getDate()).padStart(2, "0")].join("-");
-    const responses = await Promise.all([
-      fetch(origin + "/api/user?timezone=" + zone, options),
-      fetch(origin + "/api/dayWatchedTime?date=" + date + "&language=es", options)
-    ]);
-    if (responses.some(r => r.status === 401 || r.status === 403)) return "signin";
-    if (responses.some(r => !r.ok)) return "unavailable";
-    const [{user}, daily] = await Promise.all(responses.map(r => r.json()));
-    if (!user?.userId || !daily || daily.error || token !== localStorage.getItem("token"))
-      return "unavailable";
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.userId.toLowerCase()));
-    const account = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
-
-    // Dreaming omits the record on days without any input.
-    const seconds = daily.dayWatchedTime == null ? 0 : daily.dayWatchedTime.timeSeconds;
-    const goal = user.dailyGoals?.es ?? 0;
-    if (!Number.isFinite(seconds) || seconds < 0 || !Number.isFinite(goal) || goal < 0)
-      return "unavailable";
-    return {seconds, goal, account, day: now.toDateString(), checkedAt: Date.now()};
-  } catch {
-    return "unavailable";
+  async function read() {
+    if (typeof indexedDB === "undefined" || !indexedDB.databases) return;
+    // Opening a missing database would create it. Also abort an upgrade if
+    // the site deleted its database between enumeration and open.
+    if (!(await indexedDB.databases()).some(db => db.name === name && db.version === 1)) return;
+    return new Promise(resolve => {
+      const request = indexedDB.open(name);
+      request.onupgradeneeded = () => request.transaction.abort();
+      request.onerror = request.onblocked = () => resolve();
+      request.onsuccess = () => {
+        const db = request.result;
+        try {
+          if (db.version !== 1 || !db.objectStoreNames.contains("queries")) return resolve();
+          const tx = db.transaction("queries", "readonly");
+          const rows = tx.objectStore("queries").getAll(undefined, 2);
+          tx.onabort = () => resolve();
+          tx.oncomplete = () => resolve(rows.result.length === 1 ? rows.result[0] : undefined);
+        } catch {
+          resolve();
+        } finally {
+          db.close();
+        }
+      };
+    });
   }
+
+  // Use the same session ID field as Dreaming only to reject unrelated
+  // display data. Never use a token claim or cached row to authorize a write.
+  function sessionId(token) {
+    try {
+      const parts = token.split(".");
+      if (parts.length !== 3) return;
+      const {id, exp} = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      if (exp != null && (!Number.isFinite(exp) || exp * 1000 <= Date.now())) return;
+      if (/^[a-f\d]{24}$/i.test(id)) return id;
+    } catch { /* Unknown session format. */ }
+  }
+
+  const number = value => Number.isFinite(value) && value >= 0;
+  const dictionary = value => value && typeof value === "object" && !Array.isArray(value);
+
+  function snapshot(row, token) {
+    if (row?.buster !== "v8" || !Array.isArray(row.state?.queries)) return;
+    const queries = new Map();
+    for (const item of row.state.queries) {
+      if (!Array.isArray(item?.queryKey)) continue;
+      const key = JSON.stringify(item.queryKey);
+      queries.set(key, queries.has(key) ? null : item.state);
+    }
+    function get(key, age, since = 0) {
+      const state = queries.get(JSON.stringify(key));
+      if (state?.status !== "success" || state.isInvalidated || state.isFetching || state.isPaused ||
+          (state.fetchStatus && state.fetchStatus !== "idle") || state.error ||
+          token !== localStorage.getItem("token")) return;
+      const time = state.dataUpdatedAt;
+      if (!number(time) || !time || time > Date.now() || Date.now() - time >= age || time < since) return;
+      return {data: state.data, time};
+    }
+
+    // The owner labels the other queries. Even when the goal is stale,
+    // a live profile lookup can confirm the owner of a newer day record.
+    const owner = get(["userState"], Infinity);
+    const id = owner?.data?.userId;
+    const session = sessionId(token);
+    function matches(userId) {
+      return !!id && id === userId && (!session || session === id);
+    }
+
+    function user(purpose, since = 0) {
+      if (!session || !matches(session) || owner.time < since || Date.now() - owner.time >= 5 * minute) return;
+      const u = owner.data;
+      if (u.username != null && typeof u.username !== "string") return;
+      if (purpose === "progress") {
+        if (Date.now() - owner.time >= minute || !number(u.cumulativeWatchTimes?.es) ||
+            !dictionary(u.externalTimeSummary) ||
+            (u.externalTimeSummary.es != null && !number(u.externalTimeSummary.es.timeSeconds))) return;
+      } else if (purpose === "goal" && !number(u.dailyGoals?.es)) return;
+      return {time: owner.time, data: {
+        userId: id, username: u.username, dailyGoals: {es: u.dailyGoals?.es},
+        cumulativeWatchTimes: {es: u.cumulativeWatchTimes?.es},
+        externalTimeSummary: {es: {timeSeconds: u.externalTimeSummary?.es?.timeSeconds}}
+      }};
+    }
+
+    function day(userId, date, since) {
+      if (!matches(userId)) return;
+      const single = get(["dayWatchedTimeState", date, "es"], minute, since);
+      const all = get(["dayWatchedTimesState", "es"], minute, since);
+      const daily = Array.isArray(all?.data) && all.data.find(item => item?.date === date);
+      const valid = item => item?.date === date && number(item.timeSeconds) &&
+        (!item.userId || item.userId === userId) && (!item.language || item.language === "es");
+      if (valid(single?.data) && valid(daily) && single.data.timeSeconds !== daily.timeSeconds) return;
+      if (valid(single?.data)) return single;
+      if (valid(daily)) return {data: daily, time: all.time};
+    }
+
+    function profile(userId, route, since, visible = []) {
+      if (!matches(userId)) return;
+      const keys = new Set([userId, route]);
+      if (typeof owner.data.username === "string") {
+        keys.add(owner.data.username);
+        keys.add("@" + owner.data.username);
+      }
+      for (const key of keys) {
+        if (!key) continue;
+        const hit = get(["userProfileState", key, "es"], minute, since);
+        const badges = hit?.data?.achievements;
+        if (hit?.data?.userId === userId && Array.isArray(badges) && badges.length &&
+            badges.every(b => b?.slug && typeof b.type === "string" && b.type) &&
+            visible.every(slug => badges.some(b => b.slug === slug))) return hit;
+      }
+    }
+
+    function history(userId, since) {
+      if (!matches(userId)) return;
+      const hit = get(["watchedVideosState", "es"], 5 * minute, since);
+      const marker = get(["watchedVideosSyncedAtState", "es"], 5 * minute);
+      // Only the merged dictionary has a sync baseline. An incremental
+      // response by itself cannot establish which series were completed.
+      if (!dictionary(hit?.data) || !marker?.data || marker.time > hit.time) return;
+      const stamp = marker.data;
+      if (!number(stamp) && typeof stamp !== "string") return;
+      let syncedAt = /^\d+$/.test(stamp) ? Number(stamp) : Date.parse(stamp);
+      if (syncedAt < 1e12) syncedAt *= 1000;
+      if (!number(syncedAt) || Math.abs(Date.now() - syncedAt) >= 5 * minute) return;
+      const watchedVideos = [];
+      for (const [key, record] of Object.entries(hit.data)) {
+        if (record?.videoId !== key || typeof record.watched !== "boolean" ||
+            (record.userId && record.userId !== userId) || (record.language && record.language !== "es") ||
+            (record.watchPosition != null && !number(record.watchPosition))) return;
+        watchedVideos.push(record);
+      }
+      if (!watchedVideos.length && owner.data.cumulativeWatchTimes?.es !== 0) return;
+      return {time: hit.time, data: {full: true, watchedVideos}};
+    }
+
+    function catalog() {
+      const hit = get(["videosState", "es"], 30 * minute);
+      const data = hit?.data;
+      if (!Array.isArray(data?.videos) || !data.videos.length ||
+          !data.videos.every(v => v?._id && number(v.duration) && Array.isArray(v.guides) &&
+            (!v.language || v.language === "es")) ||
+          !dictionary(data.guidesDictionary)) return;
+      const guides = Object.values(data.guidesDictionary);
+      if (!guides.length || !guides.every(g => typeof g?.name === "string" &&
+          (g.country == null || typeof g.country === "string"))) return;
+      const publication = data.nextPublicationTime;
+      if (publication && !(Date.parse(publication) > Date.now())) return;
+      return {time: hit.time, data: {videos: data.videos, guides, nextPublicationTime: publication}};
+    }
+
+    function series(userId) {
+      if (!matches(userId)) return;
+      const hit = get(["seriesState", "es"], 30 * minute);
+      const list = hit?.data?.series;
+      if (!Array.isArray(list) || !list.length || !list.every(s => s?._id && typeof s.title === "string" &&
+          s.title && number(s.numberOfEpisodes) && (!s.language || s.language === "es"))) return;
+      return {time: hit.time, data: {series: list}};
+    }
+    return {user, day, profile, history, catalog, series};
+  }
+
+  return async function open(token) {
+    if (!token || location.origin !== "https://app.dreaming.com") return;
+    try {
+      if (typeof indexedDB === "undefined") return;
+      if (!pending) {
+        const task = pending = Promise.race([
+          read(), new Promise(resolve => setTimeout(resolve, 1000))
+        ]).catch(() => undefined);
+        // Share one large structured clone across simultaneous page consumers.
+        setTimeout(() => { if (pending === task) pending = null; }, 1000);
+      }
+      const row = await pending;
+      if (token === localStorage.getItem("token")) return snapshot(row, token);
+    } catch { /* Fall through to the normal request. */ }
+  };
+})();
+
+// Only the Dreaming tab holds the token and profile, in memory. Concurrent
+// consumers can join a lookup, but a new log batch requires a fresh identity.
+let dreamingProfile;
+function dreamingUser(token, maxAge = 5000) {
+  const zone = -new Date().getTimezoneOffset() / 60;
+  const cached = dreamingProfile;
+  if (cached?.token === token && cached.zone === zone &&
+      (cached.pending || Date.now() - cached.time < maxAge)) return cached.promise;
+
+  const entry = dreamingProfile = {token, zone, pending: true};
+  entry.promise = dreamingRead("/api/user?timezone=" + zone, token).then(({user}) => {
+    if (!user?.userId || token !== localStorage.getItem("token")) throw Error("Session changed");
+    entry.pending = false;
+    entry.time = Date.now();
+    entry.goal = user.dailyGoals?.es ?? 0;
+    return {
+      userId: user.userId, username: user.username, dailyGoals: {es: user.dailyGoals?.es},
+      cumulativeWatchTimes: {es: user.cumulativeWatchTimes?.es},
+      externalTimeSummary: {es: {timeSeconds: user.externalTimeSummary?.es?.timeSeconds}}
+    };
+  }).catch(error => {
+    if (dreamingProfile === entry) dreamingProfile = null;
+    throw error;
+  });
+  return entry.promise;
+}
+
+function retryAfter(response) {
+  const delay = response.headers?.get("Retry-After");
+  const until = /^\d+$/.test(delay) ? Date.now() + Number(delay) * 1000 : Date.parse(delay);
+  return Number.isFinite(until) && until > Date.now() ? until : Date.now() + 60000;
+}
+
+async function dreamingRead(path, token) {
+  const origin = "https://app.dreaming.com";
+  if (location.origin !== origin || !token) throw Error("Not signed in");
+  const response = await fetch(origin + path, {
+    headers: {Authorization: "Bearer " + token},
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) {
+    const error = Error("Dreaming data unavailable");
+    error.status = response.status;
+    if (response.status === 429) error.retryAt = retryAfter(response);
+    throw error;
+  }
+  return response.json();
+}
+
+function studyDay() {
+  const now = new Date();
+  if (now.getHours() < 4) now.setDate(now.getDate() - 1);
+  return now;
+}
+
+async function readProgress(token, user, account, cache, since) {
+  const now = studyDay();
+  const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")].join("-");
+  const hit = cache?.day(user.userId, date, since);
+  const daily = hit ? {dayWatchedTime: hit.data} :
+    await dreamingRead("/api/dayWatchedTime?date=" + date + "&language=es", token);
+  if (!daily || daily.error || token !== localStorage.getItem("token")) return "unavailable";
+  // Dreaming omits the record on days without any input.
+  const seconds = daily.dayWatchedTime == null ? 0 : daily.dayWatchedTime.timeSeconds;
+  const goal = user.dailyGoals?.es ?? 0;
+  if (!Number.isFinite(seconds) || seconds < 0 || !Number.isFinite(goal) || goal < 0)
+    return "unavailable";
+  return {seconds, goal, account, day: now.toDateString(), checkedAt: hit?.time ?? Date.now()};
 }
 
 // Never substitute yesterday's totals or a different account's input.
 function currentProgress(record, expected) {
   if (typeof record === "string") return record;
-  const now = new Date();
-  if (now.getHours() < 4) now.setDate(now.getDate() - 1);
-  if (record?.day !== now.toDateString()) return "unsynced";
+  if (record?.day !== studyDay().toDateString()) return "unsynced";
   if (expected && record.account !== expected) return "account";
   const {seconds, goal, checkedAt} = record;
   return {seconds, goal, checkedAt};
 }
 
-// Keep a local snapshot while the user is on Dreaming. Never store the session.
-function watchDreaming(save) {
-  let pending;
-  function update() {
-    if (!pending) pending = readProgress().then(save).finally(() => { pending = null; });
-    return pending;
+function watchDreaming(logger) {
+  let token = localStorage.getItem("token");
+  let day = studyDay().toDateString();
+  let dirtyAt = 0;
+  function update(options = {}) {
+    const next = localStorage.getItem("token");
+    const today = studyDay().toDateString();
+    if (next !== token || today !== day) {
+      token = next;
+      day = today;
+      dreamingProfile = null;
+      if (options.mode !== "connect") options = {mode: "start"};
+    }
+    const changedAt = dirtyAt;
+    dirtyAt = 0;
+    return logger.sync({...options, changedAt});
   }
-  document.addEventListener("visibilitychange", update);
-  document.addEventListener("pause", update, true);
+  // Pause, navigating away and hiding the tab often happen together.
+  document.addEventListener("timeupdate", () => { dirtyAt = Date.now(); }, true);
+  document.addEventListener("pause", () => update({maxAge: 3000}), true);
+  document.addEventListener("visibilitychange", () => update({maxAge: dirtyAt ? 3000 : 60000}));
   window.addEventListener("storage", event => {
     if (event.key === "token" || event.key === null) update();
   });
-  setInterval(() => { if (!document.hidden) update(); }, 60000);
+  window.addEventListener("online", () => update());
+  // Resource timing also sees saves by an embedded player. No interception
+  // of page requests, response bodies or credentials is needed.
+  if (typeof PerformanceObserver !== "undefined") {
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (!entry.name.startsWith(location.origin + "/api/")) continue;
+        const url = new URL(entry.name);
+        if ((url.pathname === "/api/watchedVideo" && !url.search) ||
+            (url.pathname === "/api/externalTime" && url.searchParams.get("language") === "es"))
+          dirtyAt = Date.now();
+        if (url.pathname === "/api/setDailyGoal") {
+          dreamingProfile = null;
+          update({mode: "goal"});
+        }
+      }
+    }).observe({type: "resource"});
+  }
+  setInterval(() => {
+    if (localStorage.getItem("token") !== token || studyDay().toDateString() !== day ||
+        (dirtyAt && !document.hidden)) return update({maxAge: 3000});
+    return logger.retry();
+  }, 60000);
   // A restored or newly opened Dreaming tab can start hidden.
-  update();
+  update({mode: "start"});
   return update;
 }
 
@@ -145,32 +393,15 @@ function createLogger(store) {
     return pending;
   }
 
-  async function submit(account, entry) {
-    const origin = "https://app.dreaming.com";
-    if (location.origin !== origin) return "unavailable";
-    let posting = false;
+  async function submit(token, entry) {
     try {
-      const token = localStorage.getItem("token");
-      if (!token) return "signin";
-      const options = {
-        headers: {Authorization: "Bearer " + token},
+      const response = await fetch("https://app.dreaming.com/api/externalTime?language=es", {
+        headers: {Authorization: "Bearer " + token}, method: "POST", body: JSON.stringify(entry),
         cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000)
-      };
-      const zone = -new Date().getTimezoneOffset() / 60;
-      const profile = await fetch(origin + "/api/user?timezone=" + zone, options);
-      if (!profile.ok) return "unavailable";
-      const id = (await profile.json())?.user?.userId;
-      if (!id || await digest(id.toLowerCase()) !== account ||
-          await store.get("account") !== account || localStorage.getItem("token") !== token)
-        return "account";
-
-      posting = true;
-      const response = await fetch(origin + "/api/externalTime?language=es", {
-        ...options, method: "POST", body: JSON.stringify(entry)
       });
       if ([401, 403].includes(response.status)) return "signin";
       if ([400, 422].includes(response.status)) return "invalid";
-      if (response.status === 429) return "limit";
+      if (response.status === 429) return {retryAt: retryAfter(response)};
       if (!response.ok) return "uncertain";
       if (response.status !== 204) {
         const data = await response.json();
@@ -178,22 +409,32 @@ function createLogger(store) {
       }
       return "saved";
     } catch {
-      return posting ? "uncertain" : "unavailable";
+      return "uncertain";
     }
   }
 
-  async function drain() {
-    const account = await store.get("account");
-    if (!account) return;
+  async function queued(account) {
+    const entries = [];
+    if (account) {
+      for (const key of await store.keys()) {
+        if (!key.startsWith("log/")) continue;
+        const record = await store.get(key);
+        if (record?.queued && record.account === account) entries.push([key, record.pending]);
+      }
+    }
+    return entries;
+  }
+
+  async function drain(entries, token, account) {
     let saved = false;
-    for (const key of await store.keys()) {
-      if (!key.startsWith("log/")) continue;
-      const record = await store.get(key);
-      if (!record?.queued || record.account !== account) continue;
-      const entry = record.pending;
-      const status = await submit(account, entry);
+    for (const [key, entry] of entries) {
+      // The verified identity is valid only for this batch and this session.
+      if (await store.get("account") !== account || localStorage.getItem("token") !== token) break;
+      const status = await submit(token, entry);
       if (status === "saved") {
         await store.set(key, {saved: true, seconds: entry.timeSeconds});
+        // The app did not make this POST, so its persisted totals may lag.
+        await store.set("lastLogAt", Date.now());
         saved = true;
       } else if (status === "invalid") {
         await store.set(key, {error: status});
@@ -201,17 +442,83 @@ function createLogger(store) {
         // Require an explicit retry with the same idempotency key after a lost response.
         await store.set(key, {pending: entry});
       } else {
-        // Signed out, wrong account, offline or rate-limited. Try again on a later sync.
+        if (status.retryAt) {
+          await store.set("retryAt", status.retryAt);
+          return "limited";
+        }
         break;
       }
     }
-    if (saved) await store.set("today", await readProgress());
+    return saved;
   }
 
-  function flush() {
+  // Serialize both snapshots and writes. A waiting tab must recheck storage
+  // after acquiring the lock, including any cooldown set by the previous tab.
+  async function synchronize({mode, changedAt, maxAge = 60000}, requestedAt) {
+    const retryAt = await store.get("retryAt");
+    if (mode === "retry" && !retryAt) return;
+    const token = localStorage.getItem("token");
+    if (!token) {
+      if (retryAt) await store.remove("retryAt");
+      await store.set("today", "signin");
+      return "signin";
+    }
+    if (retryAt > Date.now()) {
+      if (mode === "start" && dreamingProfile?.token !== token) await store.set("today", "unavailable");
+      return;
+    }
+    if (retryAt) await store.remove("retryAt");
+    const linked = await store.get("account");
+    const entries = await queued(linked);
+    const today = await store.get("today");
+    const checkedAt = currentProgress(today)?.checkedAt;
+    const explicit = mode === "lookup" || mode === "connect";
+    const fresh = checkedAt > requestedAt || (mode !== "start" && mode !== "goal" &&
+      (Date.now() - checkedAt < maxAge || (changedAt && checkedAt >= changedAt)));
+    if (!entries.length && mode === "flush" && !retryAt) return;
+    if (fresh && !explicit && !retryAt && (!entries.length || today.account !== linked)) return;
+
+    let user, snapshot;
+    try {
+      // A cached goal is enough for playback updates, never for writes.
+      const goalChanged = checkedAt > dreamingProfile?.time && today.goal !== dreamingProfile.goal;
+      const verify = entries.length || explicit || goalChanged || mode === "goal";
+      const cache = entries.length || explicit ? null : await dreamingCache(token);
+      if (mode === "goal") await store.set("lastGoalAt", Date.now());
+      const goal = verify ? null : cache?.user("goal", await store.get("lastGoalAt"));
+      user = goal?.data ?? await dreamingUser(token, verify ? 0 : mode === "start" ? 5000 : 5 * 60000);
+      const account = await digest(user.userId.toLowerCase());
+      const saved = account === linked && await drain(entries, token, account);
+      if (saved) dreamingProfile = null; // Overall input changed.
+      if (saved === "limited") return;
+      if (token !== localStorage.getItem("token")) return "unavailable";
+      if (mode !== "flush" || saved || retryAt) {
+        const since = Math.max(changedAt || 0, await store.get("lastLogAt") || 0,
+          today?.account === account ? checkedAt || 0 : 0);
+        snapshot = await readProgress(token, user, account, cache, since);
+        if (token === localStorage.getItem("token")) await store.set("today", snapshot);
+      }
+    } catch (error) {
+      if (token !== localStorage.getItem("token")) return "unavailable";
+      const failed = [401, 403].includes(error.status) ? "signin" : "unavailable";
+      if (failed !== "signin") await store.set("retryAt", error.retryAt || Date.now() + 60000);
+      if (token === localStorage.getItem("token")) await store.set("today", failed);
+      if (!user) return failed;
+    }
+    if (mode === "lookup" && token === localStorage.getItem("token") && /^[a-f0-9]{24}$/i.test(user.userId))
+      return {userId: user.userId.toLowerCase()};
+    return snapshot;
+  }
+
+  function sync(options = {}) {
     if (location.origin !== "https://app.dreaming.com") return;
-    // Multiple Dreaming tabs can be notified of the same entry.
-    return navigator.locks.request("alexs-ds-mods/logs", drain);
+    const requestedAt = Date.now();
+    return navigator.locks.request("alexs-ds-mods/logs", () => synchronize(options, requestedAt));
+  }
+
+  function flush() { return sync({mode: "flush"}); }
+  async function retry() {
+    if (await store.get("retryAt") <= Date.now()) return sync({mode: "retry"});
   }
 
   async function prune() {
@@ -222,7 +529,7 @@ function createLogger(store) {
     }
   }
 
-  return {handle, flush, prune};
+  return {handle, sync, flush, retry, prune};
 }
 
 function createExtensionLogger(api) {
@@ -737,19 +1044,32 @@ const logger = createLogger({
 
 if (location.origin === "https://app.dreaming.com") {
   // Progress is read-only. Only submitting log entries needs an explicitly linked account.
-  const sync = watchDreaming(async today => {
-    GM_setValue("today", today);
-    if (today.account && today.account === GM_getValue("account")) await logger.flush();
+  const sync = watchDreaming(logger);
+  // The tracker is a separate userscript. Offer only the display fields
+  // from a recent read. A page event can never initiate a lookup or a write.
+  document.addEventListener("dsp-check-total", event => {
+    if (Number(event.detail) <= GM_getValue("lastLogAt")) event.preventDefault();
   });
-  GM_addValueChangeListener("refresh", sync);
+  document.addEventListener("dsp-read-profile", event => {
+    const entry = dreamingProfile;
+    if (!entry || entry.token !== localStorage.getItem("token") ||
+        (!entry.pending && Date.now() - entry.time >= 5000)) return;
+    event.preventDefault();
+    entry.promise.catch(() => null).then(user => {
+      const display = user && entry === dreamingProfile && entry.token === localStorage.getItem("token")
+        ? {userId: user.userId, username: user.username, cumulativeWatchTimes: user.cumulativeWatchTimes,
+          externalTimeSummary: user.externalTimeSummary} : null;
+      document.dispatchEvent(new CustomEvent("dsp-display-profile", {detail: JSON.stringify(display)}));
+    });
+  });
+  GM_addValueChangeListener("refresh", () => sync());
   GM_addValueChangeListener("enqueue", logger.flush);
   GM_registerMenuCommand("Use this Dreaming account", async () => {
-    const today = await readProgress();
-    if (!today.account) {
+    const today = await sync({mode: "connect"});
+    if (!today?.account || !currentProgress(today)?.checkedAt) {
       alert("Couldn’t read your Dreaming account. Sign in and try again.");
       return;
     }
-    GM_setValue("today", today);
     GM_setValue("account", today.account);
     await logger.flush();
     alert("Dreaming account connected.");
