@@ -75,7 +75,7 @@ form.onsubmit = async event => {
 byId("change").onclick = () => showSettings(true);
 byId("cancel").onclick = () => showSettings();
 byId("forget").onclick = async () => {
-  await api.storage.local.remove(["account", "ending"]);
+  await api.storage.local.remove(["account", "ending", "today"]);
   await showSettings();
 };
 showSettings();

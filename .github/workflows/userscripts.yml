@@ -7,6 +7,9 @@ on:
       - userscripts/**
       - extension/achievements.js
       - extension/theater.js
+      - extension/daily.js
+      - extension/logs.js
+      - extension/youtube.js
       - build.py
       - .github/workflows/userscripts.yml
   workflow_dispatch:
@@ -28,8 +31,8 @@ jobs:
       - name: Test and build
         run: |
           node tests/tracker.cjs
-          node tests/logger.cjs
           python3 build.py --userscripts
+          node tests/logger.cjs
           for file in dist/userscripts/*.user.js; do
             node --check "$file"
           done
@@ -44,7 +47,7 @@ jobs:
             sed -i.bak "/^\/\/ @version /s/$/.$revision/" "$file"
           }
           version_script tracker userscripts/tracker.header.js extension/achievements.js extension/theater.js
-          version_script logger "userscripts/Log to Dreaming Spanish.user.js"
+          version_script logger userscripts/logger.header.js userscripts/logger.js extension/daily.js extension/logs.js extension/youtube.js
 
           branch=codex/userscripts
           if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then

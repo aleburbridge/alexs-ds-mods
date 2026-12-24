@@ -16,6 +16,7 @@ __pycache__/
 *.sqlite*
 *.png
 !/extension/icon*.png
+!/docs/screenshots/youtube-progress.png
 *.jpg
 *.webp
 /private/

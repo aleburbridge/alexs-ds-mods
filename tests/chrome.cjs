@@ -10,7 +10,8 @@ const userId = "a".repeat(24);
 const dreaming = "https://app.dreaming.com";
 const video = "https://www.youtube.com/watch?v=sampleVideo";
 const responses = {
-  "/api/user": {user: {userId, cumulativeWatchTimes: {es: 3720}}},
+  "/api/user": {user: {userId, cumulativeWatchTimes: {es: 3720}, dailyGoals: {es: 3600, fr: 1200}}},
+  "/api/dayWatchedTime": {dayWatchedTime: {timeSeconds: 2520}},
   "/api/userProfile": {userId, achievements: [{slug: "beginner", type: "SERIES_BEGINNER"}]},
   "/videos/prod/es.json": {videos: [{_id: "episode", seriesId: 1, level: "beginner", duration: 60}]},
   "/api/watchedVideo": {full: true, watchedVideos: [{videoId: "episode", watched: true}]},
@@ -40,9 +41,9 @@ async function test() {
     await context.route("https://**/*", route => {
       const request = route.request();
       const url = new URL(request.url());
-      if (request.url() === video) return route.fulfill({contentType: "text/html", body: `
+      if (request.url() === video || request.url() === "https://www.youtube.com/watch?v=otherVideo1") return route.fulfill({contentType: "text/html", body: `
         <div id="player"><video preload="metadata" src="/sample.wav"></video></div>
-        <div id="below"><h1>Sample</h1><div id="top-level-buttons-computed"><span>Like</span></div></div>`});
+        <div id="below"><h1><span>Sample</span></h1><div id="top-level-buttons-computed"><span>Like</span></div></div>`});
       if (url.href === "https://www.youtube.com/sample.wav") {
         return route.fulfill({contentType: "audio/wav", body: audio()});
       }
@@ -50,6 +51,7 @@ async function test() {
       if (responses[url.pathname]) return route.fulfill({json: responses[url.pathname]});
       if (url.pathname === "/api/externalTime" && request.method() === "POST") {
         posts.push(request.postDataJSON());
+        responses["/api/dayWatchedTime"].dayWatchedTime.timeSeconds += posts.at(-1).timeSeconds;
         return route.fulfill({status: 204});
       }
       return route.fulfill({contentType: "text/html", body: `
@@ -103,6 +105,8 @@ async function test() {
     await ds.getByRole("button", {name: "Theater mode"}).click();
     await ds.locator(".ds-watch-page.dsp-wide").waitFor();
 
+    responses["/api/user"].user.dailyGoals.es = 1800;
+    responses["/api/dayWatchedTime"] = {dayWatchedTime: {timeSeconds: 1050}};
     await options.bringToFront();
     await options.locator("#lookup").click();
     await options.getByText(/ID found/).waitFor();
@@ -110,10 +114,13 @@ async function test() {
     await options.locator("#save").click();
     await options.locator("#connected").waitFor();
     assert.equal(posts.length, 0);
-    // Logging must also work when the worker needs to open its own Dreaming tab.
+    // Queue while Dreaming is closed, then sync on the next normal visit.
     await ds.close();
 
     const yt = await context.newPage();
+    let opened = 0;
+    context.on("page", () => opened++);
+    await yt.bringToFront();
     await yt.goto(video);
     // The logger uses a closed shadow root. Check what Chrome exposes to
     // screen readers and use keyboard input to activate the first button.
@@ -129,15 +136,65 @@ async function test() {
       assert.fail("Missing control: " + name);
     }
     await waitForControl("button", "Log to Dreaming Spanish · 0:02");
+    await waitForControl("status", "Dreaming Spanish today · 17:30 of 30m");
+    const badge = yt.locator("h1 > #dreaming-spanish-progress:first-child");
+    await badge.waitFor();
+    assert.equal(await yt.locator("h1").textContent(), "Sample");
+    assert.equal(posts.length, 0);
+    await yt.locator("h1").evaluate(el => el.textContent = "Sample");
+    await badge.waitFor();
+    assert.equal(opened, 0, "Viewing progress must not open any tabs");
     await yt.keyboard.press("Tab");
     await yt.keyboard.press("Enter");
+    await waitForControl("link", "Queued 0:02");
+    await yt.reload();
+    await waitForControl("link", "Queued 0:02");
+    await waitForControl("status", "Dreaming Spanish today · 17:30 of 30m");
+    assert.equal(posts.length, 0);
+    assert.equal(opened, 0, "Logging must not open any tabs");
+    const reopened = await context.newPage();
+    await reopened.goto(dreaming + "/spanish/progress");
+    await reopened.bringToFront();
     await waitForControl("link", "Logged 0:02");
+    await yt.bringToFront();
+    await waitForControl("status", "Dreaming Spanish today · 17:32 of 30m");
+    assert.equal(posts[0].description, "Sample");
+    assert.equal(opened, 1, "Only the manually opened Dreaming tab exists");
+    responses["/api/dayWatchedTime"].dayWatchedTime.timeSeconds = 3661;
+    await reopened.bringToFront();
+    await reopened.reload();
+    await reopened.bringToFront();
+    await reopened.reload();
+    await yt.bringToFront();
+    await waitForControl("status", "Dreaming Spanish today · 1:01:01 of 30m");
     await yt.reload();
     await waitForControl("link", "Logged 0:02");
+    await waitForControl("status", "Dreaming Spanish today · 1:01:01 of 30m");
+    await yt.evaluate(() => {
+      history.pushState({}, "", "/");
+      document.dispatchEvent(new Event("yt-navigate-finish"));
+    });
+    await badge.waitFor({state: "detached"});
+    delete responses["/api/user"].user.dailyGoals.es;
+    await reopened.bringToFront();
+    await reopened.bringToFront();
+    await reopened.reload();
+    await yt.bringToFront();
+    await yt.goto(video);
+    await waitForControl("status", "Dreaming Spanish today · 1:01:01 · No daily goal set");
     assert.equal(posts.length, 1);
     assert.equal(posts[0].timeSeconds, 2);
     assert.equal(posts[0].externalVideoUrl, video);
-    console.log("PASS Chrome progress, badges, theater mode, account setup, logging and saved state after reload");
+    // With Dreaming already open the entry syncs straight away in that tab.
+    await yt.goto("https://www.youtube.com/watch?v=otherVideo1");
+    await waitForControl("button", "Log to Dreaming Spanish · 0:02");
+    await yt.keyboard.press("Tab");
+    await yt.keyboard.press("Enter");
+    await waitForControl("link", "Logged 0:02");
+    await waitForControl("status", "Dreaming Spanish today · 1:01:03 · No daily goal set");
+    assert.equal(posts.length, 2);
+    assert.equal(opened, 1);
+    console.log("PASS Chrome progress, badges, theater mode, account setup and tab-free logging with Dreaming open and closed");
   } finally {
     await context.close();
   }

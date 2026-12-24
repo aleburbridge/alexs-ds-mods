@@ -1,8 +1,8 @@
-(() => {
+function mountYouTube(sendMessage, onChanges) {
   "use strict";
-  const api = globalThis.browser ?? globalThis.chrome;
   const progress = "https://app.dreaming.com/spanish/progress/time-outside";
   const errors = {
+    connect: "On app.dreaming.com, open Violentmonkey and select “Use this Dreaming account”. Then reload YouTube.",
     account: "A different Dreaming account is signed in. Switch accounts and try again.",
     signin: "Sign in to Dreaming in this browser profile, then try again.",
     unavailable: "Couldn’t reach Dreaming. Check your connection and site permissions.",
@@ -31,12 +31,8 @@
     .row,.pill,.editor,button,a{display:flex;align-items:center}
     .editor{flex-wrap:wrap;gap:8px}
     .row button,.row a{min-height:var(--height,40px)}
-    :host([data-size="short"]) .pill button{padding:0 10px;gap:6px}
-    :host([data-size="small"]) .pill button{padding:0 10px}
-    :host([data-size="small"]) .pill button:first-child span{display:none}
-    :host([data-size="tiny"]) .pill button{padding:0 9px}
-    :host([data-size="tiny"]) .pill span,:host([data-size="tiny"]) .duration{display:none}
-    :host([data-size="tiny"]) .done{padding:0 10px}
+    :host(:not([data-size="full"])) .pill button{padding:0 10px}
+    :host([data-size="tiny"]) .pill button,:host([data-size="tiny"]) .done{padding:0 7px}
     .pill .duration{font-variant-numeric:tabular-nums}
     .pill button:disabled{opacity:.78}
     .panel{position:fixed;inset:auto;margin:0;width:min(272px,calc(100vw - 20px));
@@ -56,9 +52,6 @@
     .pill button:disabled{cursor:default}
     .pill button+button{position:relative;font-variant-numeric:tabular-nums;padding-left:13px}
     .pill button+button:before{position:absolute;left:0;content:"";height:17px;width:1px;background:#fff6}
-    .pill button+button:after{content:"";width:6px;height:6px;border:solid white;
-      border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
-    .pill button[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
     button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #3e9ffc;outline-offset:2px}
     .editor button,a{background:var(--light);font-size:13px;min-height:32px}
     .editor button:hover,a:hover{background:var(--hover)}
@@ -67,25 +60,14 @@
       border:1px solid var(--muted);border-radius:9px;font-variant-numeric:tabular-nums}
     .editor span,.message{font-size:13px;color:var(--muted)}
     .done{color:var(--ok);background:var(--ok-bg);min-height:36px;font-size:14px}
-    .done:hover{background:var(--ok-bg);text-decoration:underline}
-    svg{flex:none}
+    .done:hover{text-decoration:underline}
+    .done.queued,.done.queued:hover{background:var(--light);color:var(--ink)}
   `);
   const row = make("div", root);
   row.className = "row";
   const pill = make("div", row);
   pill.className = "pill";
   const log = make("button", pill);
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("width", "19");
-  svg.setAttribute("height", "19");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(svg.namespaceURI, "path");
-  path.setAttribute("fill", "#ffda86");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("d", "M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22 M12 3.4a8.6 8.6 0 1 0 0 17.2 8.6 8.6 0 1 0 0-17.2 M10 7.5v9l7-4.5z");
-  svg.append(path);
-  log.append(svg);
   const label = make("span", log, "Log to Dreaming Spanish");
   const edit = make("button", pill);
   edit.title = "Change time to log";
@@ -103,7 +85,7 @@
   const message = make("div", panel);
   message.className = "message";
   message.setAttribute("role", "status");
-  const help = make("a", panel, "Open Dreaming ↗");
+  const help = make("a", panel, "Open Dreaming");
   help.href = progress;
   help.target = "_blank";
   help.rel = "noopener noreferrer";
@@ -124,6 +106,64 @@
     return (s >= 3600 ? Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60)
       : Math.floor(s / 60)) + ":" + pad(s % 60);
   }
+
+  // Keep the badge out of the title's textContent, which is sent when logging.
+  const badge = document.createElement("span");
+  badge.id = "dreaming-spanish-progress";
+  badge.style.cssText = "display:inline-block;vertical-align:middle;margin-inline-end:7px;line-height:0";
+  const badgeRoot = badge.attachShadow({mode: "closed"});
+  make("style", badgeRoot, `
+    .today{display:inline-block;padding:4px 9px;border-radius:20px;background:#fff2db;color:#533821;
+      direction:ltr;white-space:nowrap;font:600 12px/14px Roboto,Arial,sans-serif;
+      font-variant-numeric:tabular-nums;letter-spacing:normal}
+    :host([data-dark]) .today{background:#462e21;color:#ffead1}
+    .today.complete{background:#e0f4e9;color:#18583e}
+    :host([data-dark]) .today.complete{background:#153e30;color:#bef3d6}
+  `);
+  const today = make("span", badgeRoot);
+  today.className = "today";
+  today.setAttribute("role", "status");
+
+  let daily;
+  function showBadge(title) {
+    if (!title || !daily.ready) return badge.remove();
+    badge.toggleAttribute("data-dark", document.documentElement.hasAttribute("dark"));
+    if (title.firstChild !== badge) title.prepend(badge);
+  }
+  function setProgress(result) {
+    daily.pending = null;
+    const {seconds, goal} = result || {};
+    daily.ready = Number.isFinite(seconds) && Number.isFinite(goal);
+    if (!daily.ready) return badge.remove();
+    const elapsed = format(Math.floor(seconds));
+    const target = goal % 60 ? format(goal) : goal / 60 + "m";
+    today.textContent = elapsed + (goal ? " / " + target : "");
+    today.title = "Dreaming Spanish today · " + elapsed + (goal ? " of " + target : " · No daily goal set");
+    today.setAttribute("aria-label", today.title);
+    if (result.checkedAt) today.title += " · Synced " + new Date(result.checkedAt).toLocaleTimeString();
+    today.classList.toggle("complete", goal > 0 && seconds >= goal);
+    showBadge(metadata()?.titleNode);
+  }
+  function refreshBadge(data, cachedOnly = false) {
+    const now = new Date();
+    if (now.getHours() < 4) now.setDate(now.getDate() - 1);
+    const day = now.toDateString();
+    if (daily?.day !== day) daily = {day};
+    showBadge(data?.titleNode);
+    if (!data?.titleNode || document.hidden) {
+      daily.videoId = null;
+      return;
+    }
+    // Re-read the local snapshot on navigation or tab return.
+    if (daily.videoId === data.id) return;
+    daily.videoId = data.id;
+    if (daily.pending) return;
+    const request = daily.pending = sendMessage({action: "watchProgress", videoId: data.id, cachedOnly});
+    request.catch(() => null).then(result => {
+      if (daily.pending === request) setProgress(result);
+    });
+  }
+
   function placePanel() {
     if (!panel.matches(":popover-open")) return;
     const rect = host.getBoundingClientRect();
@@ -168,19 +208,23 @@
     const room = menu.clientWidth - siblings.reduce((sum, el) => sum + widthOf(el), 0) - 8;
     const setup = state.status === "setup";
     const text = setup ? "Set up Dreaming Spanish" : state.status === "sending" ? "Logging…" : state.locked ? "Retry Dreaming Spanish" : "Log to Dreaming Spanish";
-    const shortWidth = duration.textContent.length > 5 ? 184 : 163;
-    const size = room >= 315 ? "full" : room >= shortWidth ? "short" : room >= 121 ? "small" : "tiny";
+    const time = format(state.custom || defaultSeconds(state.length));
+    const extra = time.length > 5 ? 20 : 0;
+    const size = room >= 265 + extra ? "full" : room >= 145 + extra ? "short" : "tiny";
     host.dataset.size = size;
-    label.textContent = size === "full" ? text : setup ? "Set up DS" : state.status === "sending" ? "Logging…" : state.locked ? "Retry" : "Log to DS";
-    log.setAttribute("aria-label", setup ? text : text + " · " + duration.textContent);
-    link.textContent = size === "tiny" ? "✓" : size === "small" ? "✓ " + duration.textContent :
-      "✓ Logged " + duration.textContent;
+    const compact = setup ? "Set up" : state.status === "sending" ? "Logging…" : state.locked ? "Retry" : "Log";
+    label.textContent = size === "full" ? text : size === "short" && compact === "Log" ? "Log to DS" : compact;
+    duration.textContent = size === "tiny" ? "Edit" : time;
+    log.setAttribute("aria-label", setup ? text : text + " · " + time);
+    const receipt = state.status === "queued" ? "Queued" : "Logged";
+    link.textContent = size === "tiny" ? receipt : receipt + " " + time;
     placePanel();
   }
   function render() {
     const {status, locked, length, custom, reason} = state;
     const seconds = custom || defaultSeconds(length);
-    const done = status === "saved";
+    const queued = status === "queued";
+    const done = queued || status === "saved";
     const waiting = status === "checking" || status === "sending";
     const error = errors[status];
     pill.hidden = done;
@@ -189,12 +233,12 @@
 
     log.title = setup ? "Set up Dreaming Spanish" : reason || "Log " + format(seconds) + " to Dreaming Spanish today";
     edit.hidden = setup || !seconds || locked || waiting;
-    duration.textContent = format(seconds);
     full.textContent = "Exact length · " + format(length);
     edit.setAttribute("aria-label", "Change time to log, currently " + format(seconds));
     link.hidden = !done;
-    link.className = done ? "done" : "";
-    link.title = "Logged " + format(seconds) + " to Dreaming Spanish · Open progress";
+    link.className = queued ? "done queued" : "done";
+    link.title = queued ? "Queued " + format(seconds) + " · Syncs when you open Dreaming Spanish with your connected account" :
+      "Logged " + format(seconds) + " to Dreaming Spanish · Open progress";
     link.setAttribute("aria-label", link.title);
     message.textContent = done || waiting ? "" : error || reason || "";
     if (done || waiting || reason || locked || error) closeEditor();
@@ -216,7 +260,8 @@
     const below = watch.querySelector("#below") || watch.querySelector("#primary-inner");
     if (!below) return;
     const info = below.querySelector("ytd-watch-metadata") || below;
-    const title = (info.querySelector("h1")?.textContent || "").trim();
+    const titleNode = info.querySelector("h1");
+    const title = (titleNode?.textContent || "").trim();
     const player = watch.querySelector("#movie_player");
     const video = player?.querySelector("video.html5-main-video, video.video-stream") ||
       watch.querySelector("#player video");
@@ -228,14 +273,14 @@
     const toolbar = info.querySelector("#top-level-buttons-computed");
     const before = toolbar?.querySelector("segmented-like-dislike-button-view-model, ytd-segmented-like-dislike-button-renderer")
       || toolbar?.querySelector(":scope > :not(#dreaming-spanish-logger)");
-    if (!before) return;
-    return {id, title, length, reason, parent: before.parentNode, before, video};
+    return {id, titleNode, title, length, reason, parent: before?.parentNode, before, video};
   }
 
   async function refresh() {
     host.toggleAttribute("data-dark", document.documentElement.hasAttribute("dark"));
     const data = metadata();
-    if (!data) {
+    refreshBadge(data);
+    if (!data?.before) {
       resize.disconnect();
       menu = null;
       host.remove();
@@ -257,7 +302,7 @@
       const request = state = {id, day, status: "checking", length, reason};
       render();
       try {
-        const result = await api.runtime.sendMessage({action: "status", videoId: id});
+        const result = await sendMessage({action: "status", videoId: id});
         if (request !== state) return;
         Object.assign(state, result || {status: "ready"}, {custom: result?.seconds});
       } catch {
@@ -272,6 +317,14 @@
       render();
     }
   }
+  async function receiptChanged() {
+    const request = state;
+    if (request?.status !== "queued") return;
+    const result = await sendMessage({action: "status", videoId: request.id}).catch(() => null);
+    if (state !== request || !result || result.status === "queued") return;
+    Object.assign(state, result, {locked: result.locked, custom: result.seconds});
+    render();
+  }
   function setTime(seconds) {
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > state.length) {
       hint.textContent = "Enter 0:01 to " + format(state.length) + " (mm:ss or h:mm:ss).";
@@ -284,7 +337,7 @@
   }
   edit.onclick = () => {
     if (!editor.hidden) return closeEditor();
-    heading.textContent = "Dreaming Spanish · " + duration.textContent;
+    heading.textContent = "Dreaming Spanish · " + format(state.custom || defaultSeconds(state.length));
     help.hidden = true;
     message.textContent = "";
     editor.hidden = false;
@@ -314,9 +367,9 @@
     if (event.key === "Enter" && event.target === input) apply.click();
   });
   log.onclick = async event => {
-    if (!event.isTrusted || !host.isConnected || log.disabled || !state || state.status === "saved") return;
+    if (!event.isTrusted || !host.isConnected || log.disabled || !state || state.status === "saved" || state.status === "queued") return;
     if (state.status === "setup") {
-      await api.runtime.sendMessage({action: "setup", videoId: state.id});
+      await sendMessage({action: "setup", videoId: state.id});
       return;
     }
     const data = metadata();
@@ -326,7 +379,7 @@
     state.status = "sending";
     render();
     try {
-      const result = await api.runtime.sendMessage({action: "log", videoId: data.id,
+      const result = await sendMessage({action: "log", videoId: data.id,
         title: data.title, seconds: state.custom || defaultSeconds(data.length)});
       if (state !== request) return;
       state.status = result?.status || "unavailable";
@@ -338,18 +391,22 @@
       state.locked = true;
     }
     render();
+    // A fast save may have finished before the enqueue response arrived.
+    if (state.status === "queued") receiptChanged();
   };
-  for (const event of ["yt-navigate-finish", "yt-page-data-updated", "loadedmetadata", "durationchange"]) {
+  for (const event of ["yt-navigate-finish", "yt-page-data-updated", "loadedmetadata", "durationchange", "visibilitychange"]) {
     document.addEventListener(event, refresh, true);
   }
   // Re-check receipts for the new account without reloading the YouTube tab.
-  api.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.account && changes.account.oldValue !== changes.account.newValue) {
-      state = null;
-      refresh();
-    }
-  });
+  onChanges?.(() => {
+    daily = null;
+    state = null;
+    refresh();
+  }, () => {
+    daily.videoId = daily.pending = null;
+    refreshBadge(metadata(), true);
+  }, receiptChanged);
   // YouTube can replace its metadata subtree without navigating.
   setInterval(refresh, 1500);
   refresh();
-})();
+}

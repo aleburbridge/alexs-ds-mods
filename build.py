@@ -15,6 +15,16 @@ LOGGER = "Log to Dreaming Spanish.user.js"
 TRACKER = "Dreaming Spanish Achievement Progress.user.js"
 
 
+def logger_script():
+    return b"\n".join(path.read_bytes() for path in (
+        USERSCRIPTS / "logger.header.js",
+        EXTENSION / "daily.js",
+        EXTENSION / "logs.js",
+        EXTENSION / "youtube.js",
+        USERSCRIPTS / "logger.js",
+    ))
+
+
 def tracker_script():
     return b"\n".join(path.read_bytes() for path in (
         USERSCRIPTS / "tracker.header.js",
@@ -27,25 +37,31 @@ def build_userscripts():
     output = ROOT / "dist" / "userscripts"
     output.mkdir(parents=True, exist_ok=True)
     (output / "tracker.user.js").write_bytes(tracker_script())
-    (output / "logger.user.js").write_bytes((USERSCRIPTS / LOGGER).read_bytes())
+    (output / "logger.user.js").write_bytes(logger_script())
     print(output)
 
 
 def package_extension(archive, chrome):
+    for name in ("icon.svg", "daily.js", "sync.js"):
+        archive.write(EXTENSION / name, name)
     if chrome:
         manifest = json.loads((EXTENSION / "manifest.json").read_text(encoding="utf-8"))
         del manifest["browser_specific_settings"]
         manifest["minimum_chrome_version"] = "130"  # storage.local.getKeys()
-        worker, = manifest["background"]["scripts"]
+        scripts = manifest["background"]["scripts"]
+        worker = scripts[-1]
         manifest["background"] = {"service_worker": worker}
+        archive.writestr(worker, b"\n".join((EXTENSION / name).read_bytes() for name in scripts))
         manifest["icons"] = {str(n): f"icon{n}.png" for n in (16, 32, 48, 128)}
         archive.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
         for name in manifest["icons"].values():
             archive.write(EXTENSION / name, name)
     else:
         archive.write(EXTENSION / "manifest.json", "manifest.json")
-    for name in ("achievements.js", "theater.js", "background.js", "youtube.js",
-                 "icon.svg", "options.html", "options.css", "options.js"):
+        archive.write(EXTENSION / "toolbar.js", "toolbar.js")
+        archive.write(EXTENSION / "background.js", "background.js")
+    for name in ("achievements.js", "theater.js", "logs.js", "youtube.js", "youtube-init.js",
+                 "options.html", "options.css", "options.js"):
         archive.write(EXTENSION / name, name)
 
 
@@ -66,7 +82,7 @@ def build(*, firefox=False, chrome=False, with_logger=True):
             else:
                 archive.writestr(TRACKER, tracker_script())
                 if with_logger:
-                    archive.write(USERSCRIPTS / LOGGER, LOGGER)
+                    archive.writestr(LOGGER, logger_script())
         if chrome:
             unpacked = output.parent / "chrome"
             with ZipFile(package) as archive:

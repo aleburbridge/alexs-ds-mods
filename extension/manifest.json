@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Log to Dreaming Spanish",
   "description": "Add theater mode, track Dreaming Spanish progress and log YouTube videos.",
-  "version": "1.10.0",
+  "version": "1.14.0",
   "icons": {
     "48": "icon.svg",
     "96": "icon.svg"
@@ -37,6 +37,9 @@
   },
   "background": {
     "scripts": [
+      "daily.js",
+      "toolbar.js",
+      "logs.js",
       "background.js"
     ]
   },
@@ -46,7 +49,8 @@
         "https://www.youtube.com/*"
       ],
       "js": [
-        "youtube.js"
+        "youtube.js",
+        "youtube-init.js"
       ],
       "run_at": "document_idle"
     },
@@ -55,6 +59,9 @@
         "https://app.dreaming.com/*"
       ],
       "js": [
+        "daily.js",
+        "logs.js",
+        "sync.js",
         "achievements.js",
         "theater.js"
       ],

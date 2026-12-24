@@ -4,7 +4,10 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ## Features
 
-- “Log to Dreaming Spanish” button on YouTube
+- Text-only Spanish input and goal beside YouTube titles (`17:30 / 30m`)
+- Daily progress checks without opening a tab
+- Text-only “Log to Dreaming Spanish” button with an editable duration
+- YouTube logging without opening a tab, with automatic sync on your next Dreaming visit
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
 - Compact times for total input, time to the next level and calendar days (`35m`, `2h`, `1h 55m`)
 - `0m` on calendar days without input
@@ -20,7 +23,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 ### YouTube logging
 
 <p align="center">
-  <img src="docs/screenshots/youtube.svg" width="749" alt="Log to Dreaming Spanish button and duration menu outlined in yellow below a YouTube video">
+  <img src="docs/screenshots/youtube-progress.png" width="640" alt="YouTube title with 17:30 of a 30-minute goal and a text-only Log to Dreaming Spanish button">
 </p>
 
 ### Overall progression
@@ -59,6 +62,14 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 You don't need to clone the whole repo, just [alexs-ds-mods.zip (Firefox)](https://github.com/aleburbridge/alexs-ds-mods/raw/refs/heads/main/alexs-ds-mods.zip) or [alexs-ds-mods-chrome.zip (Chrome)](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/alexs-ds-mods-chrome.zip)
 
+Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) in the same browser profile. The YouTube badge uses your Spanish goal and Dreaming’s 4 a.m. local reset.
+
+Visit Dreaming to sync today’s progress. The tools check your totals while you use Dreaming and store the latest reading locally. With Dreaming closed, they show that reading until the daily reset. Hover over the YouTube badge to see when it synced.
+
+Connect your account for YouTube logging to enable the badge. Click the duration or **Edit** to adjust the time. Watching YouTube alone won’t add time.
+
+Click **Log to Dreaming Spanish** to save through an open Dreaming page. If Dreaming is closed, the button shows **Queued**. The video title, URL, duration and original date stay local until you open Dreaming with the connected account. The button changes to **Logged** after Dreaming confirms the save. Only **Find my ID** may briefly open a background Dreaming tab.
+
 ### Chrome
 
 1. [Download the Chrome ZIP](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/alexs-ds-mods-chrome.zip) and extract it.
@@ -68,7 +79,7 @@ You don't need to clone the whole repo, just [alexs-ds-mods.zip (Firefox)](https
 ### Firefox
 
 1. In [Violentmonkey](https://violentmonkey.github.io/get-it/), go to **Settings → Import ZIP** and select `alexs-ds-mods.zip`.
-2. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. For YouTube logging, click the extension icon, select **Find my ID → Save user ID** and reload any open YouTube tabs.
+2. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. For YouTube logging, click Violentmonkey on Dreaming, select **Use this Dreaming account** and reload any open YouTube tabs.
    
 ## Disclaimer
 
