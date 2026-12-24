@@ -4,13 +4,8 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 ## Features
 
-- Daily Spanish input and goal on YouTube and Patreon
-- Daily progress without logging setup, with a “Sync DS” link before the first sync
-- Shared progress updates across tabs without polling while idle
-- Progress and badges reuse fresh data already saved by Dreaming
-- Log videos to Dreaming Spanish with an editable duration
-- Log Patreon video posts without saving private link parameters
-- Queue videos without opening a tab and sync on your next Dreaming visit
+- Log videos to Dreaming Spanish directly from Youtube/Patreon with an embedded button
+- Daily Spanish input goal visible on YouTube and Patreon
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts 
