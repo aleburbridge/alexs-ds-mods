@@ -7,6 +7,8 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Log videos to Dreaming Spanish directly from Youtube/Patreon with an embedded button
 - Daily Spanish input goal visible on YouTube and Patreon
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
+- Improved calendar view counts input time in hours (not minutes)
+- Improved progress bar view shows hours and minutes to next level (instead of just hours)
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts 
 - Series suggestions ranked by time left (on the badges page)
