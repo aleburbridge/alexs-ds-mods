@@ -104,18 +104,6 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 
 You don't need to clone the whole repo, just [alexs-ds-mods.zip (Firefox)](https://github.com/aleburbridge/alexs-ds-mods/raw/refs/heads/main/alexs-ds-mods.zip) or [alexs-ds-mods-chrome.zip (Chrome)](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/alexs-ds-mods-chrome.zip)
 
-Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) in the same browser profile. The progress badge uses your Spanish goal and Dreaming’s 4 a.m. local reset.
-
-Visit Dreaming to sync today’s progress. The tools check your totals during playback and after logging, then share the latest reading across tabs. With Dreaming closed, they show that reading until the daily reset. Hover over the progress badge to see when it synced.
-
-The tools read Dreaming’s local cache without modifying it. Missing, outdated or incomplete data is fetched from Dreaming as needed. Logging always verifies the signed-in account and refreshes the daily total after saving.
-
-If the badge shows **Sync DS**, click it to open Dreaming and sync today’s input. You only need to connect an account to log videos. Watching a video alone won’t add time.
-
-On YouTube, look next to Like. On Patreon, open an individual video post and look below the title. Click the duration or **Edit** to choose the exact length, the current position or a custom time.
-
-Click **Log to Dreaming Spanish** to save through an open Dreaming page. If Dreaming is closed, the button shows **Queued**. The video title, URL, duration and original date stay local until you open Dreaming with the connected account. The button changes to **Logged** after Dreaming confirms the save. Only **Find my ID** may briefly open a background Dreaming tab.
-
 ### Chrome
 
 1. [Download the Chrome ZIP](https://github.com/aleburbridge/alexs-ds-mods/releases/latest/download/alexs-ds-mods-chrome.zip) and extract it.
