@@ -71,6 +71,10 @@ async function test() {
       }
       return route.fulfill({contentType: "text/html", body: `
         <script>localStorage.setItem("token", "${session}")</script>
+        <p data-testid="daily-goal-minutes" aria-hidden="true"></p>
+        <script>
+          document.querySelector('[data-testid="daily-goal-minutes"]').append("89", "/", "120", " min");
+        </script>
         <div data-testid="your-activity-card">
           <div data-testid="your-activity-calendar">
             <div role="gridcell"><div role="button"><span>1<span>120m</span></span></div></div>
@@ -118,6 +122,8 @@ async function test() {
     const ds = await context.newPage();
     await ds.goto(dreaming + "/spanish/progress");
     await ds.getByText("1h 2m").waitFor();
+    const dailyGoal = ds.getByTestId("daily-goal-minutes");
+    await ds.getByText("1h 29m / 2h", {exact:true}).waitFor();
     await yt.bringToFront();
     await waitForControl("status", "Dreaming Spanish today · 89m of 120m");
     await waitForControl("button", "Set up Dreaming Spanish");
@@ -140,6 +146,13 @@ async function test() {
     });
     await ds.getByText("1 hr", {exact:true}).waitFor();
     await ds.getByText("49 hrs").waitFor();
+    // The header stays mounted during navigation and React updates one number at a time.
+    await dailyGoal.evaluate(el => el.firstChild.data = "125");
+    await ds.getByText("2h 5m / 2h", {exact:true}).waitFor();
+    await dailyGoal.evaluate(el => el.childNodes[2].data = "135");
+    await ds.getByText("2h 5m / 2h 15m", {exact:true}).waitFor();
+    await dailyGoal.evaluate(el => el.textContent = "0/45 min");
+    await ds.getByText("0m / 45m", {exact:true}).waitFor();
     await ds.goto(dreaming + "/spanish/user/me/achievements");
     await ds.locator(".dsp-meter").getByText("1 / 10").waitFor();
     assert.equal(count("/api/user"), 2);
