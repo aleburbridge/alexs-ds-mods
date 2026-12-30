@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dreaming Spanish Achievement Progress
 // @namespace    local.dreaming.spanish
-// @version      1.7.3.11
+// @version      1.7.3.12
 // @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js
 // @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/tracker.user.js
 // @description  Add theater mode, compact progress times and achievement details.
@@ -379,6 +379,17 @@ const dreamingCache = (() => {
 
   function compactTime(minutes) {
     return durationLabel(minutes * 60);
+  }
+
+  // React updates the watched and goal numbers independently. Keep its text
+  // nodes in place and only convert bare numbers, leaving "1h 5m" intact.
+  function formatDailyGoal(label) {
+    for (const node of label.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE) continue;
+      const text = node.data.replace(/\b\d+\b/g, value => compactTime(Number(value)))
+        .replace(/\s*\/\s*/, " / ").replace(/ min$/, "");
+      if (node.data !== text) node.data = text;
+    }
   }
 
   // React can replace either time independently. Restore only text we still own.
@@ -874,8 +885,14 @@ const dreamingCache = (() => {
       }
     }
   }
+  const goalObserver = new MutationObserver(schedule);
   function update() {
     queued = false;
+    goalObserver.disconnect();
+    for (const label of document.querySelectorAll('[data-testid="daily-goal-minutes"]')) {
+      formatDailyGoal(label);
+      goalObserver.observe(label, {characterData:true, subtree:true});
+    }
     const progress = /^\/spanish\/progress\/?$/.test(location.pathname);
     if (progress) formatCalendar();
     const total = progress ? document.querySelector('[data-testid="total-input-time"]') : null;
