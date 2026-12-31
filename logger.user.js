@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Log to Dreaming Spanish
 // @namespace    local.dreaming.spanish
-// @version      2.0.0.15
+// @version      2.0.1.16
 // @updateURL    https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @downloadURL  https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js
 // @description  Track progress, view badges, use theater mode and log YouTube and Patreon videos to Dreaming Spanish.
@@ -794,7 +794,8 @@ function mountVideoLogger(sendMessage, onChanges) {
     const room = patreon ? host.clientWidth - badge.offsetWidth - 8 : youtubeRoom();
     const setup = state.status === "setup";
     const text = setup ? "Set up Dreaming Spanish" : state.status === "sending" ? "Logging…" : state.locked ? "Retry Dreaming Spanish" : "Log to Dreaming Spanish";
-    const time = format(state.custom || defaultSeconds(state.length));
+    const seconds = state.custom || defaultSeconds(state.length);
+    const time = seconds ? format(seconds) : "Set time";
     const extra = time.length > 5 ? 20 : 0;
     const size = room >= 265 + extra ? "full" : room >= 145 + extra ? "short" : "tiny";
     host.dataset.size = size;
@@ -817,10 +818,12 @@ function mountVideoLogger(sendMessage, onChanges) {
     const setup = status === "setup";
     log.disabled = waiting || (!setup && !!reason);
 
-    log.title = setup ? "Set up Dreaming Spanish" : reason || "Log " + format(seconds) + " to Dreaming Spanish today";
-    edit.hidden = setup || !seconds || locked || waiting;
-    full.textContent = "Exact length · " + format(length);
-    edit.setAttribute("aria-label", "Change time to log, currently " + format(seconds));
+    log.title = setup ? "Set up Dreaming Spanish" : reason ||
+      (seconds ? "Log " + format(seconds) + " to Dreaming Spanish today" : "Enter time watched");
+    edit.hidden = setup || (!seconds && length !== null) || locked || waiting;
+    full.hidden = position.hidden = length === null;
+    if (length) full.textContent = "Exact length · " + format(length);
+    edit.setAttribute("aria-label", seconds ? "Change time to log, currently " + format(seconds) : "Set time to log");
     link.hidden = !done;
     link.className = queued ? "done queued" : "done";
     link.title = queued ? "Queued " + format(seconds) + " · Syncs when you open Dreaming Spanish with your connected account" :
@@ -880,7 +883,14 @@ function mountVideoLogger(sendMessage, onChanges) {
         group = group.parentElement;
       }
     }
-    if (!video) return;
+    if (!video) {
+      // A cross-origin YouTube player doesn't expose its clock to Patreon.
+      // Only offer manual entry for the post's player, never related videos.
+      const embed = [...document.querySelectorAll("iframe[src]")].some(frame =>
+        precedesTitle(frame) && /^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/[\w-]{11}(?:[/?#]|$)/.test(frame.src));
+      if (embed) return {id, titleNode, title, length: null, reason: ""};
+      return;
+    }
     const length = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
     const reason = video.duration === Infinity ? "Available after the livestream ends." :
       !length ? "Waiting for video details…" : "";
@@ -936,7 +946,7 @@ function mountVideoLogger(sendMessage, onChanges) {
     } else if (state.length !== length || state.reason !== reason) {
       state.length = length;
       state.reason = reason;
-      if (!state.locked && !reason && state.custom > length && state.status !== "saved") state.custom = 0;
+      if (!state.locked && !reason && length !== null && state.custom > length && state.status !== "saved") state.custom = 0;
       render();
     }
   }
@@ -949,8 +959,9 @@ function mountVideoLogger(sendMessage, onChanges) {
     render();
   }
   function setTime(seconds) {
-    if (!Number.isInteger(seconds) || seconds < 1 || seconds > state.length) {
-      hint.textContent = "Enter 0:01 to " + format(state.length) + " (mm:ss or h:mm:ss).";
+    if (!Number.isInteger(seconds) || seconds < 1 || (state.length !== null && seconds > state.length)) {
+      hint.textContent = state.length === null ? "Enter time watched (mm:ss or h:mm:ss)." :
+        "Enter 0:01 to " + format(state.length) + " (mm:ss or h:mm:ss).";
       return;
     }
     state.custom = seconds;
@@ -960,14 +971,16 @@ function mountVideoLogger(sendMessage, onChanges) {
   }
   edit.onclick = () => {
     if (!editor.hidden) return closeEditor();
-    heading.textContent = "Dreaming Spanish · " + format(state.custom || defaultSeconds(state.length));
+    const seconds = state.custom || defaultSeconds(state.length);
+    heading.textContent = state.length === null ? "Enter time watched" : "Dreaming Spanish · " + format(seconds);
     help.hidden = true;
     message.textContent = "";
     editor.hidden = false;
     edit.setAttribute("aria-expanded", "true");
-    input.value = format(state.custom || defaultSeconds(state.length));
+    input.value = seconds ? format(seconds) : "";
     position.disabled = !(metadata()?.video?.currentTime >= 0.5);
     openPanel();
+    if (state.length === null) input.focus();
   };
   document.addEventListener("pointerdown", e => {
     if (e.target !== host && panel.matches(":popover-open")) closeEditor();
@@ -983,7 +996,11 @@ function mountVideoLogger(sendMessage, onChanges) {
   root.addEventListener("keydown", event => {
     event.stopPropagation();
     if (event.key === "Escape") { closeEditor(); edit.focus(); }
-    if (event.key === "Enter" && event.target === input) apply.click();
+    if (event.key === "Enter" && event.target === input) {
+      // setTime focuses Log. Don't let this same key press activate it.
+      event.preventDefault();
+      apply.click();
+    }
   });
   log.onclick = async event => {
     if (!event.isTrusted || !host.isConnected || log.disabled || !state || state.status === "saved" || state.status === "queued") return;
@@ -993,7 +1010,8 @@ function mountVideoLogger(sendMessage, onChanges) {
     }
     const data = metadata();
     if (data?.id !== state.id || data.reason || state.day !== new Date().toDateString() ||
-        data.length !== state.length || state.custom > data.length) return refresh();
+        data.length !== state.length || (data.length !== null && state.custom > data.length)) return refresh();
+    if (data.length === null && !state.custom) return edit.click();
     const request = state;
     state.status = "sending";
     render();
