@@ -5,6 +5,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 ## Features
 
 - Log videos to Dreaming Spanish directly from Youtube/Patreon with an embedded button
+- Enter time watched for YouTube videos embedded in Patreon posts
 - Daily Spanish input goal visible on YouTube and Patreon
 - Dreaming’s top bar shows time watched and the daily goal in hours and minutes
 - Theater mode on the Dreaming Spanish video player (with a `T` shortcut)
@@ -24,6 +25,8 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 </p>
 
 ### Patreon logging
+
+For YouTube embeds, click **Set time** below the post title, enter the time watched as `mm:ss` or `h:mm:ss`, then click **Set time** and **Log to Dreaming Spanish**.
 
 <p align="center">
   <img src="docs/screenshots/patreon.svg" width="828" alt="Patreon video post with the Log to Dreaming Spanish button outlined in yellow and set to 16:00">

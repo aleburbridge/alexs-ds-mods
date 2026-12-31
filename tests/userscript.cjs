@@ -39,6 +39,11 @@ async function test() {
     await page.goto("https://www.youtube.com/watch?v=sampleVideo");
     await page.locator("#dreaming-spanish-logger").waitFor();
     assert.equal(await page.locator("#dsp-tracker-style, #dsp-theater-style").count(), 0);
+    await page.route("https://www.patreon.com/**", route => route.fulfill({contentType: "text/html", body: `
+      <main><iframe tabindex="-1" src="https://www.youtube-nocookie.com/embed/sampleVideo?autoplay=1"></iframe>
+      <h1>Video post</h1></main>`}));
+    await page.goto("https://www.patreon.com/Example/posts/embedded-video-123456789?collection=123");
+    await page.locator("h1 + #dreaming-spanish-logger").waitFor();
     assert.deepEqual(errors, []);
     console.log("PASS combined userscript at document-start, daily goal, theater and YouTube controls");
   } finally {

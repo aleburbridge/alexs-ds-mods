@@ -361,6 +361,35 @@ async function test() {
     await reopened.getByText("1h 2m").waitFor();
     await waitForSeconds(loggedSeconds);
     assert.equal(count("/api/dayWatchedTime"), 2);
+    // Cross-origin YouTube players on Patreon have no clock in the post DOM.
+    await yt.bringToFront();
+    const embeddedPost = "https://www.patreon.com/Example/posts/embedded-video-987654321";
+    await yt.goto(embeddedPost + "?collection=123");
+    await yt.evaluate(() => {
+      const frame = document.createElement("iframe");
+      frame.tabIndex = -1;
+      frame.src = "https://www.youtube-nocookie.com/embed/sampleVideo?autoplay=1";
+      document.querySelector("#player").replaceWith(frame);
+    });
+    await waitForControl("button", "Log to Dreaming Spanish · Set time");
+    await yt.keyboard.press("Tab");
+    await yt.keyboard.press("Enter");
+    await waitForControl("textbox", "Duration in minutes");
+    await yt.keyboard.type("0:00");
+    await yt.keyboard.press("Enter");
+    for (let i = 0; i < 4; i++) await yt.keyboard.press("Backspace");
+    await yt.keyboard.type("1:04:33");
+    await yt.keyboard.press("Enter");
+    await waitForControl("button", "Log to Dreaming Spanish · 1:04:33");
+    assert.equal(posts.length, 4);
+    await yt.keyboard.press("Enter");
+    await waitForControl("link", "Logged 1:04:33");
+    assert.equal(posts.length, 5);
+    assert.equal(posts[4].timeSeconds, 3873);
+    assert.equal(posts[4].externalVideoUrl, embeddedPost);
+    await yt.evaluate(() => document.querySelector("main").append(document.querySelector("iframe")));
+    await logger.waitFor({state:"detached"});
+    console.log("PASS Patreon YouTube embeds, manual duration and related video exclusion");
     console.log("PASS native IndexedDB reuse and selective API fallbacks");
     console.log("PASS Chrome progress, badges, theater mode, account setup and tab-free YouTube and Patreon logging");
   } finally {
