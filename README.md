@@ -13,7 +13,7 @@ Quality of life improvements for [Dreaming Spanish](https://app.dreaming.com/spa
 - Badge progress bars, counts and challenge goals
 - Completed series by level, with guides and episode counts 
 - Series suggestions ranked by time left (on the badges page)
-- Automatic Violentmonkey updates from GitHub
+- One Violentmonkey script for all features, with automatic updates from GitHub
 
 ## Screenshots
 
@@ -113,7 +113,9 @@ You don't need to clone the whole repo, just [alexs-ds-mods.zip (Firefox)](https
 
 ### Firefox
 
-1. In [Violentmonkey](https://violentmonkey.github.io/get-it/), go to **Settings → Import ZIP** and select `alexs-ds-mods.zip`.
+**Upgrading from two scripts?** Update **Log to Dreaming Spanish** to version 2 or later in Violentmonkey, then disable **Dreaming Spanish Achievement Progress** and reload your tabs. Keeping the existing logger preserves your linked account and queued videos.
+
+1. Install [Violentmonkey](https://violentmonkey.github.io/get-it/) and [Log to Dreaming Spanish](https://raw.githubusercontent.com/aleburbridge/alexs-ds-mods/refs/heads/codex/userscripts/logger.user.js), or import `alexs-ds-mods.zip` under **Settings → Import ZIP**.
 2. Sign in to [Dreaming](https://app.dreaming.com/spanish/progress) and reload the page. To log videos, click Violentmonkey on Dreaming, select **Use this Dreaming account** and reload any open YouTube or Patreon tabs.
    
 ## Disclaimer

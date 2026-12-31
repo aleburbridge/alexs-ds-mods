@@ -573,22 +573,6 @@
   const seriesPath = "/api/series?language=es&includeUnpublished=true";
   const catalogPath = "/videos/prod/es.json";
 
-  function loggerProfile() {
-    return new Promise(resolve => {
-      function finish(value) {
-        clearTimeout(timer);
-        document.removeEventListener("dsp-display-profile", receive);
-        resolve(value);
-      }
-      function receive(event) {
-        try { finish(JSON.parse(event.detail)); } catch { finish(null); }
-      }
-      const timer = setTimeout(() => finish(null), 15000);
-      document.addEventListener("dsp-display-profile", receive);
-      if (document.dispatchEvent(new Event("dsp-read-profile", {cancelable: true}))) finish(null);
-    });
-  }
-
   async function load(state, token) {
     const {controller, id} = state;
     if (cache?.token !== token) cache = {token, reads: new Map()};
@@ -620,23 +604,12 @@
     try {
       const hit = reads.get("user");
       let cached = native?.user(state.total ? "progress" : "identity", state.total ? totalsChangedAt : 0);
-      if (cached && state.total) {
-        // A direct log can leave the app's cumulative total behind, even across reloads.
-        if (dreamingCache.lastLogAt) {
-          if (cached.time <= await dreamingCache.lastLogAt()) cached = null;
-        } else if (!document.dispatchEvent(new CustomEvent("dsp-check-total", {
-          detail: String(cached.time), cancelable: true
-        }))) cached = null;
-      }
+      // A direct log can leave the app's cumulative total behind, even across reloads.
+      if (cached && state.total && cached.time <= await dreamingCache.lastLogAt?.()) cached = null;
       let user = hit && Date.now() - hit.time < 5000 ? hit.data : cached?.data;
       if (user && id && id !== "me" && id !== user.userId && !user.username) user = null;
       if (!user) {
-        user = typeof dreamingUser === "function" ? await dreamingUser(token) : await loggerProfile();
-        if (state !== current || token !== localStorage.getItem("token")) return;
-        if (!user?.userId) {
-          const path = "/api/user?timezone=" + (-new Date().getTimezoneOffset()/60);
-          user = (await read(path, 0)).user;
-        }
+        user = await dreamingUser(token);
         if (state !== current || token !== localStorage.getItem("token")) return;
         reads.set("user", {time: Date.now(), data: user});
       }

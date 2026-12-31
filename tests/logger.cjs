@@ -69,7 +69,7 @@ function openTab(url) {
       return {ok: true, status: 204};
     }
   };
-  vm.runInNewContext(source.replace("function mount() {", "globalThis.send = handle; function mount() {"), context);
+  vm.runInNewContext(source.replace("logger.prune()", "globalThis.send = handle; logger.prune()"), context);
   tab.send = context.send;
   return tab;
 }

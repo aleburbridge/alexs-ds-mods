@@ -1,4 +1,4 @@
-name: Publish Violentmonkey scripts
+name: Publish Violentmonkey script
 
 on:
   push:
@@ -36,21 +36,14 @@ jobs:
           node tests/cache.cjs
           python3 build.py --userscripts
           node tests/logger.cjs
-          for file in dist/userscripts/*.user.js; do
-            node --check "$file"
-          done
-      - name: Publish standalone scripts
+          node --check dist/userscripts/logger.user.js
+      - name: Publish combined script
         run: |
           source_commit=$(git rev-parse --short HEAD)
-          # Count commits to each script's inputs so unrelated changes don't trigger updates.
-          version_script() {
-            file="dist/userscripts/$1.user.js"
-            shift
-            revision=$(git rev-list --full-history --count HEAD -- build.py .github/workflows/userscripts.yml "$@")
-            sed -i.bak "/^\/\/ @version /s/$/.$revision/" "$file"
-          }
-          version_script tracker userscripts/tracker.header.js extension/cache.js extension/achievements.js extension/theater.js
-          version_script logger userscripts/logger.header.js userscripts/logger.js extension/cache.js extension/daily.js extension/logs.js extension/video-page.js extension/video-logger.js
+          revision=$(git rev-list --full-history --count HEAD -- build.py .github/workflows/userscripts.yml userscripts/ \
+            extension/cache.js extension/achievements.js extension/theater.js extension/daily.js \
+            extension/logs.js extension/video-page.js extension/video-logger.js)
+          sed -i "/^\\/\\/ @version /s/$/.$revision/" dist/userscripts/logger.user.js
 
           branch=codex/userscripts
           if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
@@ -58,10 +51,11 @@ jobs:
           else
             git switch --orphan "$branch"
           fi
-          cp dist/userscripts/*.user.js .
-          git add tracker.user.js logger.user.js
+          git rm --ignore-unmatch tracker.user.js
+          cp dist/userscripts/logger.user.js .
+          git add logger.user.js
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Build userscripts from $source_commit"
+          git commit -m "Build userscript from $source_commit"
           git push origin "HEAD:refs/heads/$branch"

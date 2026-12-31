@@ -10,26 +10,15 @@ const logger = createLogger({
   }
 });
 
+function whenReady(mount) {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, {once:true});
+  else mount();
+}
+
 if (location.origin === "https://app.dreaming.com") {
   // Progress is read-only. Only submitting log entries needs an explicitly linked account.
   const sync = watchDreaming(logger);
-  // The tracker is a separate userscript. Offer only the display fields
-  // from a recent read. A page event can never initiate a lookup or a write.
-  document.addEventListener("dsp-check-total", event => {
-    if (Number(event.detail) <= GM_getValue("lastLogAt")) event.preventDefault();
-  });
-  document.addEventListener("dsp-read-profile", event => {
-    const entry = dreamingProfile;
-    if (!entry || entry.token !== localStorage.getItem("token") ||
-        (!entry.pending && Date.now() - entry.time >= 5000)) return;
-    event.preventDefault();
-    entry.promise.catch(() => null).then(user => {
-      const display = user && entry === dreamingProfile && entry.token === localStorage.getItem("token")
-        ? {userId: user.userId, username: user.username, cumulativeWatchTimes: user.cumulativeWatchTimes,
-          externalTimeSummary: user.externalTimeSummary} : null;
-      document.dispatchEvent(new CustomEvent("dsp-display-profile", {detail: JSON.stringify(display)}));
-    });
-  });
+  dreamingCache.lastLogAt = () => GM_getValue("lastLogAt");
   GM_addValueChangeListener("refresh", () => sync());
   GM_addValueChangeListener("enqueue", logger.flush);
   GM_registerMenuCommand("Use this Dreaming account", async () => {
@@ -42,6 +31,7 @@ if (location.origin === "https://app.dreaming.com") {
     await logger.flush();
     alert("Dreaming account connected.");
   });
+  whenReady(mountDreaming);
   return;
 }
 if (!["https://www.youtube.com", "https://www.patreon.com"].includes(location.origin)) return;
@@ -61,13 +51,11 @@ async function handle(message) {
 }
 
 logger.prune().catch(() => {});
-function mount() {
+whenReady(() => {
   mountVideoLogger(handle, (refresh, progressChanged, receiptChanged) => {
     GM_addValueChangeListener("account", refresh);
     GM_addValueChangeListener("today", progressChanged);
     GM_addValueChangeListener("receipt", receiptChanged);
   });
-}
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, {once:true});
-else mount();
+});
 })();
